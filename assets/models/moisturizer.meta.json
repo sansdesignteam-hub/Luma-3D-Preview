@@ -1,0 +1,176 @@
+{
+  "product": "Barrier Repair Moisturizer 50 mL / LM-MO-050",
+  "status": "concept preview, geometry not measured",
+  "units": "mm",
+  "calibration": {
+    "mm_per_master_px": 0.06990843850532046,
+    "mm_per_master_px_before_rounding": 0.06995218563987626,
+    "body_width_px": 808.2,
+    "base_row_px": 897.0,
+    "body_axis_px": 764.3,
+    "camera_distance_px": 6137.0,
+    "horizon_row_px": 570.0,
+    "camera_distance": 429.02808710715163,
+    "camera_height": 22.86005939123979,
+    "shadow_row": 918
+  },
+  "assumed": {
+    "wall_thickness": 4.5,
+    "base_thickness": 6.0,
+    "inner_corner_radius": 4.0,
+    "punt_depth": 0.5,
+    "lid_wall": 0.8,
+    "lid_top_thickness": 1.4,
+    "thread_clearance": 0.9,
+    "neck_rim_below_lid_top": 3.0,
+    "lid_liner_thickness": 1.0,
+    "cream_level": "top of the jar shoulder; not visible in the master (lid closed)",
+    "cream_surface": "soft peak 5.5 mm and spiral ridge 3.2 mm after the open-packaging concept"
+  },
+  "solved_from_volume": {
+    "target_ml": 50.0,
+    "body_outer_diameter": 56.5,
+    "rule": "cream up to the top of the jar shoulder = 50 mL with the assumed wall and base; diameter rounded to 0.1 mm"
+  },
+  "derived_from_master": {
+    "total_height": 48.810071764414744,
+    "jar_height_to_shoulder_top": 34.5347686216283,
+    "shoulder_start_z": 33.27641672853254,
+    "base_corner_radius": 2.936154417223459,
+    "lid_diameter": 55.311556545409545,
+    "lid_z": [
+      34.779448156396924,
+      48.810071764414744
+    ],
+    "lid_height": 14.03062360801782,
+    "lid_top_corner_radius": 1.083580796832467,
+    "groove_diameter": 53.5778272704776,
+    "neck_outer_diameter": 51.911556545409546,
+    "fill_line_z": 34.5347686216283
+  },
+  "volumes_ml": {
+    "cream": 49.88699926067728,
+    "cavity_to_brim": 69.94729188129412,
+    "glass": 39.32061374672744
+  },
+  "label": {
+    "source": "design/references/LUMA-Developer-Handover-V7/04-Moisturizer/03-Label-Artwork-V4/Moisturizer-V4-UV-Transparent.png",
+    "px": [
+      7000,
+      1400
+    ],
+    "mapping": "continuous cylinder, U = 0.25 + alpha/360, front U 0.25, back U 0.75, seam U 0/1 at -X",
+    "true_wrap": {
+      "height": 35.5502624680221,
+      "top_z": 34.74262757160801,
+      "bottom_z": -0.8076348964140863,
+      "mm_per_uv_px": 0.025393044620015785,
+      "radius": 28.29,
+      "ink_top_z": 32.7873631358668,
+      "ink_bottom_z": 2.2141374133677942
+    },
+    "mesh": {
+      "mesh_top_z": 33.076416728532536,
+      "mesh_bottom_z": 0.8808463251670376,
+      "v_top": 0.9531308427167239,
+      "v_bottom": 0.047495604936811195
+    },
+    "master_front_artwork": {
+      "scale_vs_true_wrap": 1.005,
+      "note": "the master artwork already is a true wrap; no review toggle"
+    },
+    "glb_embed": {
+      "sha256": "4a3ce9938a45dc9685c4a4492127aff694b948464066e6efd02e2dd86e87cd0e",
+      "bytes": 386856,
+      "byte_identical_to_handover": true
+    }
+  },
+  "dims": [
+    [
+      "Total height",
+      "48.8 mm",
+      "from master"
+    ],
+    [
+      "Body diameter",
+      "56.5 mm",
+      "solved from 50 mL"
+    ],
+    [
+      "Jar height to the lid",
+      "34.5 mm",
+      "from master"
+    ],
+    [
+      "Glass wall",
+      "4.5 mm",
+      "assumed"
+    ],
+    [
+      "Glass base",
+      "6.0 mm",
+      "assumed"
+    ],
+    [
+      "Lid diameter",
+      "55.3 mm",
+      "from master"
+    ],
+    [
+      "Lid height",
+      "14.0 mm",
+      "from master"
+    ],
+    [
+      "Cream level",
+      "top of the jar shoulder",
+      "assumed"
+    ],
+    [
+      "Cream volume in model",
+      "49.9 mL",
+      "computed"
+    ],
+    [
+      "Label height, true wrap",
+      "35.6 mm",
+      "computed"
+    ]
+  ],
+  "mesh": {
+    "Cream": {
+      "verts": 1569,
+      "tris": 3024
+    },
+    "CreamTop": {
+      "verts": 5633,
+      "tris": 11136
+    },
+    "Glass": {
+      "verts": 7346,
+      "tris": 14448
+    },
+    "GlassInner": {
+      "verts": 2241,
+      "tris": 4368
+    },
+    "Label": {
+      "verts": 7084,
+      "tris": 13760
+    },
+    "Lid": {
+      "verts": 2130,
+      "tris": 4256
+    },
+    "Liner": {
+      "verts": 194,
+      "tris": 384
+    },
+    "NeckThread": {
+      "verts": 1152,
+      "tris": 2304
+    }
+  },
+  "mesh_total_tris": 53680,
+  "glb_bytes": 1664708
+}

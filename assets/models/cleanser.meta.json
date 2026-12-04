@@ -1,0 +1,120 @@
+{
+  "product": "Purifying Gel Cleanser 120 mL / LM-CL-120",
+  "status": "concept preview, geometry not measured",
+  "units": "mm",
+  "calibration": {
+    "mm_per_master_px": 0.11274509803921569,
+    "body_width_px": 408.0,
+    "base_row_px": 1370.0,
+    "body_axis_px": 514.5,
+    "pump_axis_px_in_master": 521.0
+  },
+  "assumed": {
+    "body_outer_diameter": 46.0,
+    "wall_thickness": 2.5,
+    "base_thickness": 7.2,
+    "punt_depth": 0.8,
+    "neck_outer_diameter": 20.0,
+    "neck_bore_diameter": 15.2,
+    "spout_width_root": 14.8,
+    "spout_width_tip": 8.8,
+    "meniscus_rise": 1.0,
+    "dip_tube_diameter": 3.8
+  },
+  "derived_from_master": {
+    "total_height": 144.5038994710594,
+    "body_height_to_shoulder_top": 109.58823529411765,
+    "shoulder_start_z": 102.37254901960785,
+    "base_corner_radius": 4.1,
+    "collar_diameter": 28.0171568627451,
+    "collar_z": [
+      110.26470588235294,
+      127.28921568627452
+    ],
+    "stem_diameter": 19.61764705882353,
+    "head_disc_diameter": 26.38235294117647,
+    "nozzle_reach_from_axis": 33.48529411764706,
+    "fill_line_z": 99.55392156862746
+  },
+  "volumes_ml": {
+    "gel": 119.94377147659662,
+    "cavity_to_brim": 132.08942087525074,
+    "glass": 51.0189834337698
+  },
+  "label": {
+    "source": "design/references/LUMA-Developer-Handover-V7/01-Cleanser/03-Label-Artwork-V4/Cleanser-V4-UV-Transparent.png",
+    "px": [
+      3600,
+      2100
+    ],
+    "mapping": "continuous cylinder, U = 0.25 + alpha/360, front U 0.25, back U 0.75, seam U 0/1 at -X",
+    "true_wrap": {
+      "height": 84.44601052849364,
+      "top_z": 91.24645410837977,
+      "bottom_z": 6.800443579886121,
+      "mm_per_uv_px": 0.04021238596594935
+    },
+    "master_front_artwork": {
+      "height": 97.98980882352942,
+      "top_z": 97.79509803921569,
+      "scale_vs_true_wrap": 1.1603841106320332
+    },
+    "glb_embed": {
+      "sha256": "1de8a84751fb38a0f6aedb6a488364a28f58b0bc842c9c3570301896e8acecb6",
+      "bytes": 310896,
+      "byte_identical_to_handover": true
+    }
+  },
+  "pump": {
+    "default": "nozzle over the logo (front, U 0.25) per D-013",
+    "master_0deg": "nozzle toward U 0 seam (screen left)",
+    "rotation_default_vs_master_deg": 90.0,
+    "rotation_axis": "vertical, counter-clockwise seen from above"
+  },
+  "bubbles": {
+    "meniscus": 119,
+    "chain": 71,
+    "fillers": 48,
+    "suspended": 70
+  },
+  "mesh": {
+    "Bubbles": {
+      "verts": 5238,
+      "tris": 9720
+    },
+    "Collar": {
+      "verts": 2576,
+      "tris": 5152
+    },
+    "DipTube": {
+      "verts": 130,
+      "tris": 256
+    },
+    "Gel": {
+      "verts": 3138,
+      "tris": 6272
+    },
+    "Glass": {
+      "verts": 8363,
+      "tris": 16464
+    },
+    "GlassInner": {
+      "verts": 5377,
+      "tris": 10640
+    },
+    "Label": {
+      "verts": 322,
+      "tris": 320
+    },
+    "NeckThread": {
+      "verts": 1152,
+      "tris": 2304
+    },
+    "PumpHead": {
+      "verts": 4287,
+      "tris": 8524
+    }
+  },
+  "mesh_total_tris": 59652,
+  "glb_bytes": 1670992
+}

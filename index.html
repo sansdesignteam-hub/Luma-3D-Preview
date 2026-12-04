@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="en" data-type="product" data-motion>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Luma 3D Preview</title>
+<meta name="description" content="Concept preview: Luma Beauté product models compared with the Handover V7 references.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#F8F1E7">
+<link rel="icon" href="assets/brand/luma-logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=EB+Garamond:ital,wght@0,400;0,500;1,400&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<script>
+  // The entrance hides a few parts until motion.js takes over; if it is late (slow network), they show as written.
+  (function (h) {
+    h.classList.add('js');
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      h.classList.add('is-entering');
+      setTimeout(function () { h.classList.remove('is-entering'); }, 1500);
+    }
+  })(document.documentElement);
+</script>
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+  }
+}
+</script>
+</head>
+<body>
+<!--
+  D-020 redesign. Reading this as: a 3D review instrument for a skincare concept, shown as portfolio work,
+  in a quiet atelier / light-table language. Dials: ENERGY 2 / RHYTHM 2 / MOTION 2.
+  Motif: the fill line. The tint of the product on screen is drawn as one thin line (current product,
+  current mode, the camera needle, the wipe) and fills the stage when the product changes.
+-->
+<a class="skip" href="#stage-wrap">Skip to the 3D stage</a>
+
+<header class="top">
+  <img class="mark" src="assets/brand/luma-logo.svg" alt="Luma Beauté" width="46" height="43">
+  <nav class="shelf" aria-label="Products" id="products"></nav>
+  <p class="honest" title="Portfolio concept. Sizes are inferred from the front master, not measured.">Concept preview / not measured geometry</p>
+</header>
+
+<main class="desk">
+  <section class="bench" id="stage-wrap" aria-label="3D viewer" tabindex="-1">
+    <div class="toolbar">
+      <div class="seg" role="group" aria-label="Mode" id="mode-seg">
+        <button type="button" data-mode="view" aria-pressed="true">Orbit view</button>
+        <button type="button" data-mode="compare" aria-pressed="false">Compare with reference</button>
+        <span class="seg-line" aria-hidden="true"></span>
+      </div>
+      <div class="seg compare-only" role="group" aria-label="Compare layout" id="layout-seg">
+        <button type="button" data-layout="side" aria-pressed="true">Side by side</button>
+        <button type="button" data-layout="overlay" aria-pressed="false">Overlay</button>
+        <button type="button" data-layout="wipe" aria-pressed="false">Wipe</button>
+        <span class="seg-line" aria-hidden="true"></span>
+      </div>
+    </div>
+
+    <div class="stage" id="stage" data-mode="view" data-layout="side" data-lenis-prevent>
+      <figure class="pane pane-3d" id="pane-3d">
+        <canvas id="gl" aria-label="Interactive 3D model. Drag to orbit, scroll or pinch to zoom."></canvas>
+        <figcaption class="tag" id="tag-3d">3D model</figcaption>
+        <div class="loading" id="loading" role="status">Loading model…</div>
+      </figure>
+      <figure class="pane pane-ref" id="pane-ref">
+        <img id="ref-img" alt="" decoding="async">
+        <figcaption class="tag" id="tag-ref">Reference</figcaption>
+        <span class="wipe-line" aria-hidden="true"></span>
+      </figure>
+      <div class="veil" aria-hidden="true"></div>
+    </div>
+
+    <div class="under compare-only">
+      <label class="slider" id="mix-wrap">
+        <span id="mix-label">Reference opacity</span>
+        <input type="range" id="mix" min="0" max="100" value="50" step="1">
+        <output id="mix-out">50%</output>
+      </label>
+      <p class="hint" id="pump-hint" hidden>
+        <span id="pump-hint-text"></span>
+        <button type="button" class="link" id="pump-match">Match reference</button>
+      </p>
+      <button type="button" class="btn" id="snap" hidden>Snap back to preset</button>
+    </div>
+
+    <div class="camera">
+      <div class="dial-wrap" aria-hidden="true">
+        <div class="dial-face">
+          <span class="dial-body"></span>
+          <span class="dial-needle"><i></i></span>
+        </div>
+        <p class="dial-read"><span id="dial-read">0°</span> camera</p>
+      </div>
+      <div class="presets" id="presets" aria-label="Camera presets"></div>
+    </div>
+    <p class="caption" id="caption"></p>
+  </section>
+
+  <aside class="sheet" id="sheet" aria-label="Product notes and display settings">
+    <div class="sheet-in">
+      <div class="title-block">
+        <h1 id="product-title"><span class="title-line">Purifying Gel Cleanser</span></h1>
+        <p class="meta-src" id="product-meta">120 mL · LM-CL-120 · Rose Clay #C77E73</p>
+        <dl class="facts" id="facts"></dl>
+      </div>
+
+      <section class="block" aria-labelledby="h-display">
+        <h2 id="h-display">Display</h2>
+        <div class="row">
+          <span class="row-label" id="bg-label">Background</span>
+          <div class="swatches" role="group" aria-labelledby="bg-label" id="bg-swatches"></div>
+        </div>
+        <div class="row" id="pump-row">
+          <span class="row-label" id="pump-label">Pump</span>
+          <div class="seg small" role="group" aria-labelledby="pump-label" id="pump-seg">
+            <button type="button" data-pump="logo" aria-pressed="true">Over logo (default)</button>
+            <button type="button" data-pump="master" aria-pressed="false">As master 0°</button>
+          </div>
+        </div>
+        <div class="row" id="label-row">
+          <span class="row-label" id="label-label">Label scale</span>
+          <div class="seg small" role="group" aria-labelledby="label-label" id="label-seg">
+            <button type="button" data-label="true" aria-pressed="true">True wrap (default)</button>
+            <button type="button" data-label="master" aria-pressed="false">Master size, stretched</button>
+          </div>
+        </div>
+        <div class="row">
+          <span class="row-label" id="parts-label">Parts</span>
+          <div class="checks" role="group" aria-labelledby="parts-label" id="parts"></div>
+        </div>
+        <div class="row actions">
+          <button type="button" class="btn" id="reset-view">Reset camera</button>
+          <button type="button" class="btn" id="run-bench">Measure FPS</button>
+        </div>
+        <dl class="stats" id="stats"></dl>
+      </section>
+
+      <section class="block" aria-labelledby="h-notes">
+        <h2 id="h-notes">Known differences</h2>
+        <ol class="notes" id="notes"></ol>
+      </section>
+
+      <section class="block" aria-labelledby="h-status">
+        <h2 id="h-status">Validation status</h2>
+        <ul class="status" id="status"></ul>
+      </section>
+
+      <section class="block" aria-labelledby="h-dims">
+        <h2 id="h-dims">Assumed sizes</h2>
+        <p class="small" id="dims-intro">Scale comes from one assumption: body Ø 46.0 mm, which puts the gel at the master fill line at 120 mL. Everything else is read off the front master.</p>
+        <dl class="dims" id="dims"></dl>
+      </section>
+
+      <footer class="foot">
+        <p>Luma Beauté is a portfolio concept, not a real product. References: Developer Handover V7 (review edition). 0° is the only appearance master; 045–315° are 2D composites; top and bottom are AI concepts.</p>
+      </footer>
+    </div>
+  </aside>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
+<script src="https://cdn.jsdelivr.net/npm/lenis@1.1.13/dist/lenis.min.js" defer></script>
+<script type="module" src="app.js"></script>
+<script type="module" src="ui.js"></script>
+</body>
+</html>

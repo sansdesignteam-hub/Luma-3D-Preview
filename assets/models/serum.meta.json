@@ -1,0 +1,190 @@
+{
+  "product": "Brightening Serum 30 mL / LM-SR-030",
+  "status": "concept preview, geometry not measured",
+  "units": "mm",
+  "calibration": {
+    "mm_per_master_px": 0.08034825870646765,
+    "mm_per_master_px_before_rounding": 0.08041199515115027,
+    "body_width_px": 402.0,
+    "base_row_px": 1370.0,
+    "body_axis_px": 511.5,
+    "camera_distance_px": 6137.0,
+    "horizon_row_px": 900.0,
+    "camera_distance": 493.097263681592,
+    "camera_height": 37.763681592039795
+  },
+  "assumed": {
+    "wall_thickness": 2.5,
+    "base_thickness": 6.0,
+    "inner_corner_radius": 5.0,
+    "punt_depth": 0.6,
+    "neck_bore_diameter": 15.2,
+    "neck_height_inside_collar": 11.0,
+    "collar_wall": 0.7,
+    "pipette_outer_diameter": 6.6,
+    "pipette_tip_above_floor": 4.0,
+    "meniscus_rise": 0.9,
+    "pipette": "not visible in the master; straight glass tube with a rounded tip after the open-packaging concept"
+  },
+  "solved_from_volume": {
+    "target_ml": 30.0,
+    "body_outer_diameter": 32.3,
+    "rule": "serum up to the master fill line = 30 mL with the assumed wall and base; diameter rounded to 0.1 mm"
+  },
+  "derived_from_master": {
+    "total_height": 100.7165422885572,
+    "body_height_to_shoulder_top": 63.31442786069651,
+    "shoulder_start_z": 58.57388059701492,
+    "base_corner_radius": 2.4104477611940296,
+    "collar_diameter": 23.220646766169153,
+    "collar_z": [
+      63.83669154228855,
+      80.70982587064675
+    ],
+    "collar_height": 16.873134328358205,
+    "bulb_diameter": 12.29328358208955,
+    "bulb_height_above_collar": 20.006716417910454,
+    "neck_outer_diameter": 20.56915422885572,
+    "fill_line_z": 58.011442786069644
+  },
+  "volumes_ml": {
+    "liquid": 29.900815174118996,
+    "cavity_to_brim": 33.909422010591825,
+    "glass": 20.554468633706524
+  },
+  "label": {
+    "source": "design/references/LUMA-Developer-Handover-V7/03-Serum/03-Label-Artwork-V4/Serum-V4-UV-Transparent.png",
+    "px": [
+      3600,
+      2100
+    ],
+    "mapping": "continuous cylinder, U = 0.25 + alpha/360, front U 0.25, back U 0.75, seam U 0/1 at -X",
+    "true_wrap": {
+      "height": 59.339449238555204,
+      "top_z": 59.08464581748811,
+      "bottom_z": -0.25480342106709486,
+      "mm_per_uv_px": 0.028256880589788192,
+      "radius": 16.189999999999998,
+      "ink_top_z": 54.87437060960967,
+      "ink_bottom_z": 5.93345342809652
+    },
+    "mesh": {
+      "mesh_top_z": 55.97388059701492,
+      "mesh_bottom_z": 1.3257462686567163,
+      "v_top": 0.9475767763201279,
+      "v_bottom": 0.026635732383860165
+    },
+    "master_front_artwork": {
+      "scale_vs_true_wrap": 0.955,
+      "note": "the master artwork is smaller than a true wrap, not stretched; no review toggle"
+    },
+    "glb_embed": {
+      "sha256": "c3c248a0f2a2a896cdab46a42feda5a83b7b2ea8274ac6ae489f5239ba6860ab",
+      "bytes": 317462,
+      "byte_identical_to_handover": true
+    }
+  },
+  "bubbles": {
+    "meniscus": 62,
+    "chain": 43,
+    "fillers": 19,
+    "suspended": 14
+  },
+  "dims": [
+    [
+      "Total height",
+      "100.7 mm",
+      "from master"
+    ],
+    [
+      "Body diameter",
+      "32.3 mm",
+      "solved from 30 mL"
+    ],
+    [
+      "Body height to the neck",
+      "63.3 mm",
+      "from master"
+    ],
+    [
+      "Glass wall",
+      "2.5 mm",
+      "assumed"
+    ],
+    [
+      "Glass base",
+      "6.0 mm",
+      "assumed"
+    ],
+    [
+      "Collar diameter",
+      "23.2 mm",
+      "from master"
+    ],
+    [
+      "Collar height",
+      "16.9 mm",
+      "from master"
+    ],
+    [
+      "Bulb diameter",
+      "12.3 mm",
+      "from master"
+    ],
+    [
+      "Pipette",
+      "\u00d8 6.6 mm, tip 4.0 mm above the floor",
+      "assumed"
+    ],
+    [
+      "Serum volume in model",
+      "29.9 mL",
+      "computed"
+    ],
+    [
+      "Label height, true wrap",
+      "59.3 mm",
+      "computed"
+    ]
+  ],
+  "mesh": {
+    "Bubbles": {
+      "verts": 1722,
+      "tris": 3140
+    },
+    "Bulb": {
+      "verts": 5826,
+      "tris": 11648
+    },
+    "Collar": {
+      "verts": 2016,
+      "tris": 4032
+    },
+    "Glass": {
+      "verts": 8815,
+      "tris": 17360
+    },
+    "GlassInner": {
+      "verts": 5377,
+      "tris": 10640
+    },
+    "Label": {
+      "verts": 2254,
+      "tris": 4160
+    },
+    "Liquid": {
+      "verts": 3138,
+      "tris": 6272
+    },
+    "NeckThread": {
+      "verts": 1152,
+      "tris": 2304
+    },
+    "Pipette": {
+      "verts": 338,
+      "tris": 672
+    }
+  },
+  "mesh_total_tris": 60228,
+  "glb_bytes": 1693904
+}
