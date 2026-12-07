@@ -1,0 +1,240 @@
+{
+ "source": "LM-TN-150-Toner",
+ "size_mm": [
+  58.0,
+  54.0,
+  168.0
+ ],
+ "board_mask": "tint along the paper colour #F5ECDA",
+ "files": {
+  "front.webp": {
+   "from": "01-Closed-Front.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 10418
+  },
+  "back.webp": {
+   "from": "05-Back.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 16492
+  },
+  "top.webp": {
+   "from": "04-Top.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 6862
+  },
+  "logo.webp": {
+   "from": "04-Top.png",
+   "crop": [
+    352,
+    372,
+    672,
+    652
+   ],
+   "bytes": 1640
+  },
+  "bottom.webp": {
+   "from": "06-Bottom.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 9794
+  },
+  "elevated.webp": {
+   "from": "03-Closed-Elevated.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 15498
+  },
+  "rear.webp": {
+   "from": "03-Closed-Rear-Elevated.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 18308
+  },
+  "open.webp": {
+   "from": "07-Open-Top.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 16896
+  },
+  "interior.webp": {
+   "from": "08-Interior-Top-Down.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 8196
+  },
+  "inner.webp": {
+   "from": "09-Inner-Branding.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 13796
+  },
+  "closure.webp": {
+   "from": "10-Corrected-Closure-Detail.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 24542
+  },
+  "emboss.webp": {
+   "from": "11-Matte-Emboss-Soft.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 13096
+  },
+  "dust.webp": {
+   "from": "12-Dust-Flap-Detail.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 24552
+  },
+  "partly.webp": {
+   "from": "14-Partly-Open-Inspection.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 14898
+  }
+ },
+ "box_px": {
+  "front": [
+   382,
+   140,
+   642,
+   892
+  ],
+  "back": [
+   382,
+   141,
+   642,
+   892
+  ],
+  "top": [
+   298,
+   313,
+   726,
+   711
+  ],
+  "bottom": [
+   298,
+   313,
+   726,
+   711
+  ]
+ },
+ "straight": {
+  "front": {
+   "px_per_mm": 4.4644,
+   "axis_x": 512.0,
+   "base_row": 892
+  },
+  "back": {
+   "px_per_mm": 4.4614,
+   "axis_x": 512.0,
+   "base_row": 892
+  },
+  "top": {
+   "px_per_mm": 7.3748,
+   "centre": [
+    512.0,
+    512.0
+   ]
+  },
+  "bottom": {
+   "px_per_mm": 7.3748,
+   "centre": [
+    512.0,
+    512.0
+   ]
+  }
+ },
+ "iso_fit": {
+  "elevated": {
+   "az_el_px_cx_cy": [
+    34.03,
+    23.502,
+    4.186,
+    512.082,
+    515.682
+   ],
+   "iou": 0.9983,
+   "rows": null
+  },
+  "rear": {
+   "az_el_px_cx_cy": [
+    214.614,
+    23.239,
+    4.181,
+    512.091,
+    515.846
+   ],
+   "iou": 0.9994,
+   "rows": null
+  },
+  "open": {
+   "az_el_px_cx_cy": [
+    35.142,
+    26.831,
+    3.404,
+    511.835,
+    605.527
+   ],
+   "iou": 0.998,
+   "rows": [
+    398,
+    1024
+   ]
+  },
+  "closure": {
+   "az_el_px_cx_cy": [
+    32.0,
+    34.246,
+    11.205,
+    688.079,
+    1099.976
+   ],
+   "iou": 0.9947,
+   "rows": null
+  },
+  "partly": {
+   "az_el_px_cx_cy": [
+    35.142,
+    26.831,
+    3.404,
+    511.835,
+    605.527
+   ],
+   "iou": 0.9981,
+   "rows": [
+    398,
+    1024
+   ]
+  }
+ }
+}

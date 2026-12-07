@@ -48,6 +48,14 @@
 
 <main class="desk">
   <section class="bench" id="stage-wrap" aria-label="3D viewer" tabindex="-1">
+    <div class="view-pick" id="view-pick" hidden>
+      <span class="row-label" id="view-label">Show</span>
+      <div class="seg small" role="group" aria-labelledby="view-label" id="view-seg">
+        <button type="button" data-view="product" aria-pressed="true">Product</button>
+        <button type="button" data-view="carton" aria-pressed="false">Carton</button>
+        <button type="button" data-view="both" aria-pressed="false">Product + carton</button>
+      </div>
+    </div>
     <div class="toolbar">
       <div class="seg" role="group" aria-label="Mode" id="mode-seg">
         <button type="button" data-mode="view" aria-pressed="true">Orbit view</button>
@@ -74,6 +82,24 @@
         <span class="wipe-line" aria-hidden="true"></span>
       </figure>
       <div class="veil" aria-hidden="true"></div>
+    </div>
+
+    <div class="kinetic" id="kinetic" hidden>
+      <div class="kinetic-row" id="open-row">
+        <span class="kinetic-name" id="open-label">Carton</span>
+        <button type="button" class="btn" data-open="0">Close</button>
+        <input type="range" id="open" min="0" max="100" value="0" step="1" aria-labelledby="open-label" aria-describedby="kinetic-hint">
+        <button type="button" class="btn" data-open="1">Open</button>
+        <output id="open-out" for="open">0%</output>
+      </div>
+      <div class="kinetic-row" id="out-row" hidden>
+        <span class="kinetic-name" id="out-label">Product</span>
+        <button type="button" class="btn" data-out="0">Put in</button>
+        <input type="range" id="out" min="0" max="100" value="100" step="1" aria-labelledby="out-label">
+        <button type="button" class="btn" data-out="1">Take out</button>
+        <output id="out-out" for="out">Out</output>
+      </div>
+      <p class="hint" id="kinetic-hint" hidden>The carton stays open while the product passes through the top.</p>
     </div>
 
     <div class="under compare-only">
@@ -130,7 +156,7 @@
             <button type="button" data-label="master" aria-pressed="false">Master size, stretched</button>
           </div>
         </div>
-        <div class="row">
+        <div class="row" id="parts-row">
           <span class="row-label" id="parts-label">Parts</span>
           <div class="checks" role="group" aria-labelledby="parts-label" id="parts"></div>
         </div>
@@ -158,7 +184,7 @@
       </section>
 
       <footer class="foot">
-        <p>Luma Beauté is a portfolio concept, not a real product. References: Developer Handover V7 (review edition). 0° is the only appearance master; 045–315° are 2D composites; top and bottom are AI concepts.</p>
+        <p>Luma Beauté is a portfolio concept, not a real product. References: Developer Handover V7 (review edition). 0° is the only appearance master; 045–315° are 2D composites; top and bottom are AI concepts. Cartons: Secondary Packaging Developer Handover V1; its reference pictures are 3D renders of a provisional model, not photos.</p>
       </footer>
     </div>
   </aside>

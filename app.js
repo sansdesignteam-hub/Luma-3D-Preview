@@ -4,6 +4,7 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PRODUCTS, BACKGROUNDS } from './products.js';
 import { LOOKS } from './looks.js';
+import { loadCarton, poseCarton, moveCarton, makeFit, hingeAngles, cartonRequested, studioCarton } from './carton.js';
 
 const MM = 0.001;
 const T0 = performance.now();
@@ -11,22 +12,38 @@ const $ = (sel) => document.querySelector(sel);
 const rad = THREE.MathUtils.degToRad;
 const deg = THREE.MathUtils.radToDeg;
 // D-020 hooks: the page UI (ui.js, motion.js) listens to these events; the single-file build maps asset paths.
-const emit = (type) => document.dispatchEvent(new CustomEvent(type, { detail: { product, state, ready: !!cur } }));
+const emit = (type) => document.dispatchEvent(new CustomEvent(type, { detail: { product, state, ready: !!cur, presets: activePresets() } }));
 const asset = (url) => window.__lumaAsset?.(url) ?? url;
 
 const READY = PRODUCTS.filter((p) => p.status === 'ready');
 // ?product=toner opens that product; the GLB of a product is fetched only when it is selected
 let product = READY.find((p) => p.id === new URLSearchParams(location.search).get('product')) || READY[0];
+// D-022: ?view=product|carton|both. Product is the default; a product without a carton only has that view.
+const VIEWS = ['product', 'carton', 'both'];
+const viewParam = new URLSearchParams(location.search).get('view');
 const state = {
+  view: product.carton && VIEWS.includes(viewParam) ? viewParam : 'product',
   mode: 'view',
   layout: 'side',
   preset: product.presets[0],
+  viewPreset: null,             // a preset without a reference picture, used as a camera in Orbit view
   pump: 'logo',
   label: 'true',
   bg: { view: 'ivory', compare: 'white' },
   mix: 50,
   moved: false,
+  open: 0,                      // carton: 0 closed, 1 open (what the slider asks for)
+  out: 1,                       // product: 0 in the carton, 1 beside it
 };
+// What belongs to the view on screen: the product alone, its carton, or both.
+const inProduct = () => state.view === 'product';
+function activePresets() {
+  if (inProduct()) return product.presets;
+  return state.view === 'carton' ? product.carton.presets : product.carton.bothPresets;
+}
+const activeRefBase = () => (inProduct() ? product.refBase : product.carton.refBase);
+const activeToggles = () => (inProduct() ? product.toggles : {});
+state.preset = activePresets()[0];
 
 const el = {
   stage: $('#stage'), pane3d: $('#pane-3d'), paneRef: $('#pane-ref'), canvas: $('#gl'),
@@ -34,6 +51,8 @@ const el = {
   caption: $('#caption'), presets: $('#presets'), mix: $('#mix'), mixOut: $('#mix-out'),
   mixLabel: $('#mix-label'), mixWrap: $('#mix-wrap'), pumpHint: $('#pump-hint'),
   pumpHintText: $('#pump-hint-text'), snap: $('#snap'), stats: $('#stats'),
+  viewSeg: $('#view-seg'), viewPick: $('#view-pick'), kinetic: $('#kinetic'), openRow: $('#open-row'), outRow: $('#out-row'),
+  open: $('#open'), openOut: $('#open-out'), out: $('#out'), outOut: $('#out-out'), kineticHint: $('#kinetic-hint'),
 };
 
 // ------------------------------------------------------------------ renderer
@@ -140,6 +159,25 @@ function applyGroundShadow() {
   groundShadow.scale.set(g[0], g[1], 1);
   groundShadow.position.set(g[2], -0.0004, g[3]);
 }
+// D-022: the carton stands in the same studio, so it gets the same soft contact shadow, and the
+// key light's shadow map is widened to hold the carton, its open lid and the product on its way out.
+const cartonShadow = makeGroundShadow();
+cartonShadow.visible = false;
+rig.add(cartonShadow);
+const SHADOW_RIG = {
+  product: { left: -0.09, right: 0.09, top: 0.1, bottom: -0.1, size: 1024 },
+  carton: { left: -0.17, right: 0.17, top: 0.24, bottom: -0.14, size: 2048 },
+  both: { left: -0.21, right: 0.21, top: 0.32, bottom: -0.16, size: 2048 },
+};
+function applyShadowRig() {
+  const want = SHADOW_RIG[state.view];
+  const cam = key.shadow.camera;
+  if (cam.left === want.left && cam.top === want.top && key.shadow.mapSize.x === want.size) return;
+  Object.assign(cam, { left: want.left, right: want.right, top: want.top, bottom: want.bottom });
+  cam.updateProjectionMatrix();
+  key.shadow.mapSize.set(want.size, want.size);
+  if (key.shadow.map) { key.shadow.map.dispose(); key.shadow.map = null; }
+}
 
 // ------------------------------------------------------------------ materials
 // Look values live in looks.js, one set per product. The studio is fixed to the camera, so
@@ -163,8 +201,10 @@ const profileUniforms = (look) => ({
 // x = where the surface sits between the left and right silhouette, y = height. Like the lights
 // it stays fixed to the camera, and it fades out when the camera looks from above or below.
 // Built by design/3d/tools/light_map.py.
-const LM_VERT_DECL = 'varying vec3 vLmRad; varying float vLmH;';
-const LM_VERT = `{ vec4 lmW = modelMatrix * vec4(position, 1.0);
+// uLmOrigin (D-022): where the product stands. Zero in Product view; beside or inside the carton
+// the light map and the bubbles keep reading from the product's own axis.
+const LM_VERT_DECL = 'uniform vec3 uLmOrigin; varying vec3 vLmRad; varying float vLmH;';
+const LM_VERT = `{ vec4 lmW = modelMatrix * vec4(position, 1.0); lmW.xyz -= uLmOrigin;
   vLmRad = (viewMatrix * vec4(lmW.x, 0.0, lmW.z, 0.0)).xyz; vLmH = lmW.y * 1000.0; }`;
 const LM_FRAG_DECL = 'uniform sampler2D uLmMap; uniform vec4 uLmY; varying vec3 vLmRad; varying float vLmH;';
 const LM_FRAG = `{
@@ -360,9 +400,10 @@ function makeMaterial(old, maxAniso, look, mm, lm) {
           uPull: { value: look.bubblePull * MM },
           uTopFade: { value: look.bubbleTopFade },
           uBubble: { value: new THREE.Vector4(...look.bubble) },
+          uLmOrigin: lm.uLmOrigin,
         },
         vertexShader: `
-          uniform float uPull; uniform float uTopFade;
+          uniform float uPull; uniform float uTopFade; uniform vec3 uLmOrigin;
           varying vec3 vN; varying vec3 vV; varying float vFace;
           void main() {
             vec4 wp = modelMatrix * vec4(position, 1.0);
@@ -375,9 +416,9 @@ function makeMaterial(old, maxAniso, look, mm, lm) {
             vec4 pulled = projectionMatrix * vec4(mv.xy, mv.z + uPull, 1.0);
             gl_Position.z = pulled.z / pulled.w * gl_Position.w;
             // fade bubbles on the far side of the bottle (seen through the headspace)
-            vec3 toCam = cameraPosition - vec3(0.0, wp.y, 0.0);
+            vec3 toCam = cameraPosition - vec3(uLmOrigin.x, wp.y, uLmOrigin.z);
             float flat_ = length(toCam.xz) / max(length(toCam), 1e-5);
-            float facing = dot(normalize(wp.xz + vec2(1e-6)), toCam.xz / max(length(toCam.xz), 1e-5));
+            float facing = dot(normalize(wp.xz - uLmOrigin.xz + vec2(1e-6)), toCam.xz / max(length(toCam.xz), 1e-5));
             vFace = mix(1.0, smoothstep(0.02, 0.3, facing), smoothstep(0.25, 0.6, flat_));
             // seen from above the whole ring would show through the shoulder: soften it
             vFace *= 1.0 - uTopFade * (1.0 - smoothstep(0.3, 0.75, flat_));
@@ -621,6 +662,7 @@ function loadProduct(p) {
     entry.lm = {
       uLmMap: { value: lightMap || LM_NEUTRAL },
       uLmY: { value: new THREE.Vector4(lmY0, 1 / (lmY1 - lmY0), lightMap ? (look.lightMap.amount ?? 1) : 0, 0) },
+      uLmOrigin: { value: new THREE.Vector3() },
     };
     const mm = metaJson
       ? { fill: metaJson.derived_from_master.fill_line_z, base: metaJson.assumed.base_thickness }
@@ -652,10 +694,95 @@ function loadProduct(p) {
     root.visible = false;
     scene.add(root);
     entry.root = root;
+    // outline of the product in millimetres, for placing it in and beside its carton (D-022)
+    const bb = new THREE.Box3().setFromObject(root, true);
+    entry.size = { min: bb.min.clone().divideScalar(MM), max: bb.max.clone().divideScalar(MM) };
     return entry;
   })();
   loaded.set(p.id, entry);
   return entry.promise;
+}
+
+// ------------------------------------------------------------------ carton (D-022)
+// `kin` is what is on screen; state.open / state.out are what the sliders ask for. The product
+// only passes through the top opening while the carton is fully open: asking for it opens the
+// carton first, and the carton cannot be closed while the product is on its way.
+let box = null;                 // carton entry on screen
+let fit = null;                 // path of the product out of that carton
+const kin = { open: 0, out: 1 };
+const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+const zone = (v) => (v <= 1e-4 ? 'in' : v < (fit?.free ?? 1) ? 'way' : 'out');
+const mustStayOpen = () => state.view === 'both' && !!fit
+  && (zone(kin.out) === 'way' || zone(state.out) === 'way' || zone(kin.out) !== zone(state.out));
+
+function placeScene() {
+  const both = state.view === 'both' && box && fit;
+  if (box) {
+    box.root.visible = !inProduct();
+    moveCarton(box, both ? -fit.shift * MM : 0);
+    poseCarton(box, kin.open);
+  }
+  if (cur) {
+    const r = cur.root;
+    if (both) {
+      const p = fit.at(kin.out);
+      r.position.set(box.root.position.x + p.x * MM, p.y * MM, p.z * MM);
+      r.rotation.y = p.yaw;
+    } else {
+      r.position.set(0, 0, 0);
+      r.rotation.y = 0;
+    }
+    r.visible = state.view !== 'carton';
+    cur.lm.uLmOrigin.value.copy(r.position);
+  }
+  cartonShadow.visible = !!box && !inProduct();
+}
+
+const approach = (now, goal, dt, perSecond) => {
+  const d = goal - now;
+  if (Math.abs(d) < 4e-4 || reducedMotion.matches) return goal;
+  const step = Math.min(Math.abs(d) * (1 - Math.exp(-dt * 10)) + dt * 0.04, dt * perSecond);
+  return now + Math.sign(d) * Math.min(step, Math.abs(d));
+};
+function stepKinetics(dt) {
+  if (inProduct() || !box) return false;
+  let openGoal = state.open;
+  let outGoal = state.view === 'both' ? state.out : kin.out;
+  if (mustStayOpen()) {
+    openGoal = 1;
+    if (state.open !== 1) { state.open = 1; updateKineticUi(); }
+    if (kin.open < 0.999) outGoal = zone(kin.out) === 'in' ? 0 : zone(kin.out) === 'out' ? Math.max(outGoal, fit.free) : kin.out;
+  }
+  if (kin.open === openGoal && kin.out === outGoal) return false;
+  kin.open = approach(kin.open, openGoal, dt, 1 / 1.1);
+  kin.out = approach(kin.out, outGoal, dt, 1 / 2.4);
+  placeScene();
+  if (state.view === 'both' && state.mode === 'view' && cameraAtHome) applySpec(homeSpec(paneSize.w / paneSize.h), paneSize.w / paneSize.h);
+  if (kin.open === openGoal && kin.out === outGoal) updateKineticUi();
+  return true;
+}
+// put the carton and the product where the sliders say, without the animation
+function settleKinetics() {
+  if (mustStayOpen()) state.open = 1;
+  kin.open = state.open;
+  kin.out = state.view === 'both' ? state.out : kin.out;
+  placeScene();
+  if (state.view === 'both' && state.mode === 'view' && cameraAtHome) applyCamera();
+  updateKineticUi();
+}
+
+function updateKineticUi() {
+  const off = inProduct();
+  el.kinetic.hidden = off;
+  if (off) return;
+  el.outRow.hidden = state.view !== 'both';
+  const locked = mustStayOpen();
+  el.open.value = String(Math.round(state.open * 100));
+  el.openOut.textContent = `${Math.round(state.open * 100)}%`;
+  el.out.value = String(Math.round(state.out * 100));
+  el.outOut.textContent = state.out <= 1e-4 ? 'In' : state.out >= 1 - 1e-4 ? 'Out' : `${Math.round(state.out * 100)}%`;
+  for (const n of el.openRow.querySelectorAll('button, input')) n.disabled = locked;
+  el.kineticHint.hidden = !locked;
 }
 
 function applyPump() {
@@ -702,15 +829,25 @@ function capSpec(p, sign) {
   // top: screen right = +X, screen down = +Z (logo side at the bottom of the picture)
   // bottom: screen right = +X, screen down = -Z
   const target = new THREE.Vector3(-dx, p.planeY * MM, sign > 0 ? -dy : dy);
+  if (p.flip) { target.x = -target.x; target.z = -target.z; }     // picture turned half a turn (D-022 carton top)
   // tilt (degrees): the AI concept views are not shot straight down. The camera leans toward
   // the bottom edge of the picture, so the side of a dome, a collar or a jar rim shows.
   const t = rad(p.tilt || 0);
-  const position = target.clone().add(new THREE.Vector3(0, sign * p.dist * MM * Math.cos(t), sign * p.dist * MM * Math.sin(t) + 1e-5));
+  const position = target.clone().add(new THREE.Vector3(0, sign * p.dist * MM * Math.cos(t), sign * p.dist * MM * Math.sin(t) + (p.flip ? -1e-5 : 1e-5)));
   const fov = deg(2 * Math.atan((H * mmPerPx * MM / 2) / (p.dist * MM)));
-  return { position, target, fov, full: p.full, crop: null };
+  return { position, target, fov, full: p.full, crop: p.crop || null };
+}
+
+// D-022: a camera given directly (eye and target in mm), for reference pictures whose camera is not known
+function freeSpec(p) {
+  return {
+    position: new THREE.Vector3(...p.eye).multiplyScalar(MM), target: new THREE.Vector3(...p.target).multiplyScalar(MM),
+    fov: p.fov, full: p.full, crop: p.crop || null,
+  };
 }
 
 function presetSpec(p) {
+  if (p.kind === 'free') return freeSpec(p);
   if (p.kind === 'top') return capSpec(p, 1);
   if (p.kind === 'bottom') return capSpec(p, -1);
   return sideSpec(p);
@@ -721,12 +858,16 @@ function presetAspect(p) {
 }
 
 function homeSpec(aspect) {
-  const h = product.home;
+  const h = state.viewPreset || (inProduct() ? product.home : state.view === 'carton' ? product.carton.home : product.carton.homeBoth);
   const a = rad(h.angle);
   const minAspect = h.minAspect || 0.62;
-  const fit = aspect < minAspect ? minAspect / aspect : 1;   // keep the whole product in frame on narrow panes
-  const target = new THREE.Vector3(0, h.targetY * MM, 0);
-  const position = new THREE.Vector3(-Math.sin(a) * h.dist * fit * MM, h.height * MM, Math.cos(a) * h.dist * fit * MM);
+  const widen = aspect < minAspect ? minAspect / aspect : 1;   // keep the whole product in frame on narrow panes
+  // D-022: while the product is lifted out of the carton the camera steps back and looks higher
+  const lift = state.view === 'both' && fit ? fit.at(kin.out).lift : 0;
+  const zoom = 1 + lift * (h.liftZoom ?? 0);
+  const rise = lift * (h.liftRise ?? 0);
+  const target = new THREE.Vector3(0, (h.targetY + rise) * MM, 0);
+  const position = new THREE.Vector3(-Math.sin(a) * h.dist * widen * zoom * MM, (h.height + rise) * MM, Math.cos(a) * h.dist * widen * zoom * MM);
   return { position, target, fov: h.fov, full: null, crop: null };
 }
 
@@ -734,6 +875,11 @@ function applySpec(spec, aspect) {
   camera.position.copy(spec.position);
   controls.target.copy(spec.target);
   camera.fov = spec.fov;
+  // D-022: the carton's front and back references are orthographic; they are matched with a long lens from far away
+  const reach = spec.position.distanceTo(spec.target);
+  camera.near = reach > 2 ? reach - 1 : 0.05;
+  camera.far = reach > 2 ? reach + 1 : 6;
+  controls.maxDistance = Math.max(1.4, reach * 1.3);
   if (spec.crop) {
     camera.aspect = spec.full[0] / spec.full[1];
     camera.setViewOffset(spec.full[0], spec.full[1], ...spec.crop);
@@ -748,11 +894,14 @@ function applySpec(spec, aspect) {
   requestRender();
 }
 
+let cameraAtHome = false;         // the camera has not been moved since the home view was set
 function applyCamera() {
   const { w, h } = paneSize;
   if (state.mode === 'compare') applySpec(presetSpec(state.preset), w / h);
   else applySpec(homeSpec(w / h), w / h);
+  cameraAtHome = state.mode !== 'compare';
 }
+const layoutNow = () => (state.mode === 'compare' && state.preset.approx ? 'side' : state.layout);
 
 // ------------------------------------------------------------------ layout
 const paneSize = { w: 300, h: 300 };
@@ -770,7 +919,7 @@ function fitStage() {
   let h;
   if (state.mode === 'compare') {
     const ar = presetAspect(state.preset);
-    const cols = state.layout === 'side' ? 2 : 1;
+    const cols = layoutNow() === 'side' ? 2 : 1;
     w = Math.min((availW - gap * (cols - 1)) / cols, boxH * ar);
     h = w / ar;
   } else {
@@ -783,9 +932,12 @@ function fitStage() {
     pane.style.width = `${w}px`;
     pane.style.height = `${h}px`;
   }
-  if (state.mode === 'compare' && state.layout !== 'side') {
-    el.paneRef.style.left = `${el.pane3d.offsetLeft}px`;
-    el.paneRef.style.top = `${el.pane3d.offsetTop}px`;
+  if (state.mode === 'compare' && layoutNow() !== 'side') {
+    // exactly over the 3D pane, to the fraction of a pixel (offsetLeft rounds to whole pixels)
+    const box = el.stage.getBoundingClientRect();
+    const over = el.pane3d.getBoundingClientRect();
+    el.paneRef.style.left = `${over.left - box.left - el.stage.clientLeft}px`;
+    el.paneRef.style.top = `${over.top - box.top - el.stage.clientTop}px`;
   } else {
     el.paneRef.style.left = '';
     el.paneRef.style.top = '';
@@ -811,6 +963,7 @@ let lastFrame = 0;
 function requestRender() { needsRender = true; }
 controls.addEventListener('change', requestRender);
 controls.addEventListener('start', () => {
+  cameraAtHome = false;
   if (state.mode === 'compare' && !state.moved) {
     state.moved = true;
     el.snap.hidden = false;
@@ -820,6 +973,8 @@ controls.addEventListener('start', () => {
 const KEY_HOME = key.position.clone();
 const TOP_LIGHT = -116;                // degrees the key light swings when the camera looks from above
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const KEY_DIR = new THREE.Vector3();
+const VIEW_DIR = new THREE.Vector3();
 function syncRig() {
   const dx = camera.position.x - controls.target.x;
   const dz = camera.position.z - controls.target.z;
@@ -833,6 +988,31 @@ function syncRig() {
   const swing = rad(TOP_LIGHT) * THREE.MathUtils.smoothstep(up, 0.5, 0.9);
   key.position.copy(KEY_HOME).applyAxisAngle(Y_AXIS, swing);
   scene.environmentRotation.y = az + swing;
+  if (!inProduct()) {
+    placeBlobs(az);
+    // the carton's paper has its own studio, set from the same key light and camera (carton.js)
+    if (box) studioCarton(box, { keyDir: KEY_DIR.copy(key.position).sub(key.target.position), az, view: VIEW_DIR.copy(camera.position).sub(controls.target).normalize() });
+  }
+}
+// D-022: contact shadows under the carton and under the product beside it. The rig turns with
+// the camera, so a place on the table is turned back into the rig's own frame.
+function placeBlobs(az) {
+  const c = Math.cos(az);
+  const s = Math.sin(az);
+  const put = (mesh, x, z, g) => {
+    mesh.scale.set(g[0], g[1], 1);
+    mesh.position.set(x * c - z * s + g[2], -0.0004, x * s + z * c + g[3]);
+  };
+  const base = currentBg().id === 'espresso' ? 0.75 : 1;
+  if (box) {
+    put(cartonShadow, box.root.position.x, 0, product.carton.groundShadow);
+    cartonShadow.material.opacity = base;
+  }
+  groundShadow.visible = state.view === 'both' && !!cur;
+  if (groundShadow.visible) {
+    put(groundShadow, cur.root.position.x, cur.root.position.z, product.groundShadow);
+    groundShadow.material.opacity = base * (fit ? fit.at(kin.out).ground : 1);
+  }
 }
 
 function renderFrame() {
@@ -840,9 +1020,13 @@ function renderFrame() {
   renderer.render(scene, camera);
 }
 
+let lastTick = 0;
 function loop(now) {
   requestAnimationFrame(loop);
   if (benchRunning) return;
+  const dt = Math.min(0.05, (now - lastTick) / 1000);
+  lastTick = now;
+  if (stepKinetics(dt)) needsRender = true;
   controls.update();
   if (!needsRender) { lastFrame = 0; return; }
   needsRender = false;
@@ -872,6 +1056,8 @@ function bench(seconds = 3) {
   const start = performance.now();
   let last = start;
   const dts = [];
+  // D-022: with a carton on screen the test also moves it (and the product) through its whole range
+  const moving = !inProduct() && box ? { open: kin.open, out: kin.out } : null;
   return new Promise((resolve) => {
     const step = (now) => {
       const dt = now - last;
@@ -881,14 +1067,25 @@ function bench(seconds = 3) {
       const o = offset.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), t * Math.PI * 2 / seconds);
       camera.position.copy(controls.target).add(o);
       camera.lookAt(controls.target);
+      if (moving) {
+        const k = Math.min(1, t / seconds);
+        if (state.view === 'both') {
+          kin.open = Math.min(1, k * 4, (1 - k) * 4);
+          kin.out = 1 - Math.max(0, 1 - Math.abs(k - 0.5) * 4);
+        } else {
+          kin.open = 1 - Math.abs(1 - 2 * k);
+        }
+        placeScene();
+      }
       renderFrame();
       if (t < seconds) { requestAnimationFrame(step); return; }
+      if (moving) { Object.assign(kin, moving); placeScene(); }
       camera.position.copy(controls.target).add(offset);
       controls.update();
       dts.sort((a, b) => a - b);
       const avg = dts.reduce((a, b) => a + b, 0) / dts.length;
       const p95 = dts[Math.floor(dts.length * 0.95)];
-      benchResult = { fps: 1000 / avg, fpsP95: 1000 / p95, frames: dts.length, seconds, size: [el.canvas.width, el.canvas.height] };
+      benchResult = { fps: 1000 / avg, fpsP95: 1000 / p95, frames: dts.length, seconds, size: [el.canvas.width, el.canvas.height], view: state.view, moving: moving ? (state.view === 'both' ? 'carton and product' : 'carton') : 'camera only' };
       benchRunning = false;
       requestRender();
       updateStats();
@@ -926,32 +1123,44 @@ function updateCompareUi() {
   const p = state.preset;
   const compare = state.mode === 'compare';
   el.stage.dataset.mode = state.mode;
-  el.stage.dataset.layout = state.layout;
+  el.stage.dataset.layout = layoutNow();
+  document.documentElement.dataset.view = state.view;
   for (const n of document.querySelectorAll('.compare-only')) n.dataset.off = String(!compare);
+  // D-022: a reference whose camera is not known is only shown side by side
+  if (compare && p.approx) $('#layout-seg').dataset.off = 'true';
+  el.viewPick.hidden = !product.carton;
+  el.viewPick.parentElement.classList.toggle('has-carton', !!product.carton);
+  setPressed(el.viewSeg, 'view', state.view);
+  $('.toolbar').hidden = state.view === 'both';        // no reference pictures show product and carton together: nothing to switch
   setPressed($('#mode-seg'), 'mode', state.mode);
-  setPressed($('#layout-seg'), 'layout', state.layout);
+  setPressed($('#layout-seg'), 'layout', layoutNow());
   setPressed(el.presets, 'preset', p.id);
   setPressed($('#pump-seg'), 'pump', state.pump);
   setPressed($('#label-seg'), 'label', state.label);
-  el.mixWrap.hidden = !compare || state.layout === 'side';
+  el.mixWrap.hidden = !compare || layoutNow() === 'side';
   el.mixLabel.textContent = state.layout === 'wipe' ? 'Wipe position' : 'Reference opacity';
   if (compare) {
-    const src = asset(product.refBase + p.ref);
+    const src = asset(activeRefBase() + p.ref);
     if (!el.refImg.src.endsWith(src)) el.refImg.src = src;
     el.refImg.alt = `Reference image: ${p.label}`;
     el.tagRef.textContent = `Reference · ${p.label}`;
     el.tag3d.textContent = `3D model · ${p.label}`;
     el.caption.textContent = p.caption;
-    const mismatch = product.toggles.pump && p.pump !== state.pump;
+    const mismatch = activeToggles().pump && p.pump !== state.pump;
     el.pumpHint.hidden = !mismatch;
     el.pumpHintText.textContent = p.pump === 'master'
       ? 'This reference shows the pump as in the master. '
       : 'This reference shows the pump over the logo. ';
   } else {
     el.tag3d.textContent = '3D model';
-    el.caption.textContent = 'Drag to orbit, scroll or pinch to zoom. Studio lights stay fixed to the camera, like a turntable.';
+    el.caption.textContent = inProduct()
+      ? 'Drag to orbit, scroll or pinch to zoom. Studio lights stay fixed to the camera, like a turntable.'
+      : state.view === 'carton'
+        ? 'Drag to orbit, scroll or pinch to zoom. The slider under the stage opens the carton: lid and tuck tongue first, then the two dust flaps.'
+        : 'Drag to orbit, scroll or pinch to zoom. The second slider lifts the product out through the top or puts it back; the carton opens first and stays open while the product passes.';
     el.pumpHint.hidden = true;
   }
+  updateKineticUi();
   applyMix();
 }
 
@@ -965,12 +1174,31 @@ function refresh({ camera: resetCamera = false } = {}) {
 }
 
 function set(patch) {
-  let resetCamera = false;
-  if (patch.mode && patch.mode !== state.mode) { state.mode = patch.mode; resetCamera = true; }
-  if (patch.preset) {
-    const p = product.presets.find((x) => x.id === patch.preset);
-    if (p) { state.preset = p; resetCamera = true; }
+  if (patch.view && patch.view !== state.view) {        // D-022: changes what is loaded, so it goes through selectProduct
+    const { view, ...rest } = patch;
+    return selectProduct(product.id, view).then(() => { if (Object.keys(rest).length) set(rest); });
   }
+  let resetCamera = false;
+  let pose = false;
+  if (patch.mode && patch.mode !== state.mode && !(patch.mode === 'compare' && state.view === 'both')) {
+    state.mode = patch.mode;
+    state.viewPreset = null;
+    resetCamera = true;
+    pose = true;
+  }
+  if (patch.preset) {
+    const p = activePresets().find((x) => x.id === patch.preset);
+    if (p && p.kind === 'home') { state.viewPreset = p; state.mode = 'view'; resetCamera = true; }
+    else if (p) { state.preset = p; resetCamera = true; pose = true; }
+  }
+  // a carton reference shows the carton closed, open or half open: the model takes that pose
+  if (pose && state.view === 'carton' && state.mode === 'compare' && typeof state.preset.open === 'number') {
+    state.open = state.preset.open;
+    patch = { ...patch, immediate: true };
+  }
+  if (typeof patch.open === 'number' && !inProduct() && !mustStayOpen()) state.open = Math.min(1, Math.max(0, patch.open));
+  if (typeof patch.out === 'number' && state.view === 'both') state.out = Math.min(1, Math.max(0, patch.out));
+  if (patch.immediate && !inProduct()) settleKinetics();
   if (patch.layout) state.layout = patch.layout;
   if (patch.pump) { state.pump = patch.pump; applyPump(); }
   if (patch.label) { state.label = patch.label; applyLabel(); }
@@ -979,8 +1207,9 @@ function set(patch) {
   if (patch.parts) {
     for (const [group, on] of Object.entries(patch.parts)) togglePart(group, on);
   }
-  if (patch.camera) resetCamera = true;
+  if (patch.camera) { state.viewPreset = null; resetCamera = true; }
   refresh({ camera: resetCamera });
+  return undefined;
 }
 
 function togglePart(group, on) {
@@ -1023,6 +1252,11 @@ function buildUi() {
     sw.append(b);
   }
 
+  for (const b of el.viewSeg.querySelectorAll('button')) b.addEventListener('click', () => { if (b.dataset.view !== state.view) set({ view: b.dataset.view }); });
+  el.open.addEventListener('input', () => set({ open: Number(el.open.value) / 100 }));
+  el.out.addEventListener('input', () => set({ out: Number(el.out.value) / 100 }));
+  for (const b of el.kinetic.querySelectorAll('button[data-open]')) b.addEventListener('click', () => set({ open: Number(b.dataset.open) }));
+  for (const b of el.kinetic.querySelectorAll('button[data-out]')) b.addEventListener('click', () => set({ out: Number(b.dataset.out) }));
   for (const b of $('#mode-seg').querySelectorAll('button')) b.addEventListener('click', () => set({ mode: b.dataset.mode }));
   for (const b of $('#layout-seg').querySelectorAll('button')) b.addEventListener('click', () => set({ layout: b.dataset.layout }));
   for (const b of $('#pump-seg').querySelectorAll('button')) b.addEventListener('click', () => set({ pump: b.dataset.pump }));
@@ -1030,7 +1264,7 @@ function buildUi() {
   el.mix.addEventListener('input', () => set({ mix: Number(el.mix.value) }));
   $('#pump-match').addEventListener('click', () => set({ pump: state.preset.pump }));
   el.snap.addEventListener('click', () => applyCamera());
-  $('#reset-view').addEventListener('click', () => applyCamera());
+  $('#reset-view').addEventListener('click', () => set({ camera: true }));
   $('#run-bench').addEventListener('click', () => bench(3));
 }
 
@@ -1042,12 +1276,14 @@ function buildProductUi() {
     if (b.dataset.product === product.id) b.setAttribute('aria-current', 'true');
     else b.removeAttribute('aria-current');
   }
-  $('#pump-row').hidden = !product.toggles.pump;
-  $('#label-row').hidden = !product.toggles.labelScale;
+  $('#pump-row').hidden = !activeToggles().pump;
+  $('#label-row').hidden = !activeToggles().labelScale;
+  $('#parts-row').hidden = !inProduct();
+  const info = inProduct() ? product : product.carton;     // notes, status and sizes of the view on screen
 
   el.presets.textContent = '';
   const groups = new Map();
-  for (const p of product.presets) {
+  for (const p of activePresets()) {
     if (!groups.has(p.group)) groups.set(p.group, []);
     groups.get(p.group).push(p);
   }
@@ -1062,6 +1298,7 @@ function buildProductUi() {
       const b = document.createElement('button');
       b.type = 'button';
       b.dataset.preset = p.id;
+      if (p.ref) b.dataset.ref = '1';
       b.textContent = p.label;
       b.addEventListener('click', () => set({ preset: p.id }));
       g.append(b);
@@ -1084,14 +1321,14 @@ function buildProductUi() {
 
   const notes = $('#notes');
   notes.textContent = '';
-  for (const n of product.notes) {
+  for (const n of info.notes) {
     const li = document.createElement('li');
     li.textContent = n;
     notes.append(li);
   }
   const status = $('#status');
   status.textContent = '';
-  for (const [kind, name, text] of product.status_list) {
+  for (const [kind, name, text] of info.status_list) {
     const li = document.createElement('li');
     li.className = kind;
     const b = document.createElement('b');
@@ -1103,7 +1340,7 @@ function buildProductUi() {
     li.append(b, span);
     status.append(li);
   }
-  $('#dims-intro').textContent = product.sizesIntro;
+  $('#dims-intro').textContent = info.sizesIntro;
   $('#dims').textContent = '';
   emit('luma:product');
 }
@@ -1124,6 +1361,16 @@ function row(dl, k, v, note) {
 function buildDims() {
   const dl = $('#dims');
   dl.textContent = '';
+  if (!inProduct()) {                                // D-022: the carton lists its own rows
+    if (!box) return;
+    for (const [k, v, note] of box.meta.dims) row(dl, k, v, note);
+    if (fit) {
+      const f = (v) => `${v.toFixed(1)} mm`;
+      row(dl, 'Product in the carton, spare room per side', `${f(fit.spare.x)} × ${f(fit.spare.z)}`, 'computed from the two models');
+      row(dl, 'Spare height above the product', f(fit.spare.top), 'computed from the two models');
+    }
+    return;
+  }
   const meta = cur?.meta;
   if (!meta) { row(dl, 'Sizes', 'meta file missing'); return; }
   if (meta.dims) {                                   // D-016 builds list their own rows
@@ -1149,9 +1396,17 @@ function updateStats() {
   const dl = el.stats;
   dl.textContent = '';
   if (cur && cur.firstFrameMs !== null) row(dl, 'Model on screen after', `${(cur.firstFrameMs / 1000).toFixed(2)} s`);
-  if (cur?.triangles) row(dl, 'Triangles', Math.round(cur.triangles).toLocaleString('en-US'));
-  if (cur?.meta?.glb_bytes) row(dl, 'Model file', `${(cur.meta.glb_bytes / 1048576).toFixed(2)} MB`);
-  if (benchResult) row(dl, 'Orbit test', `${benchResult.fps.toFixed(0)} fps avg, ${benchResult.fpsP95.toFixed(0)} fps slowest 5%`);
+  const mb = (n) => `${(n / 1048576).toFixed(2)} MB`;
+  if (inProduct()) {
+    if (cur?.triangles) row(dl, 'Triangles', Math.round(cur.triangles).toLocaleString('en-US'));
+    if (cur?.meta?.glb_bytes) row(dl, 'Model file', mb(cur.meta.glb_bytes));
+  } else if (box) {
+    const withProduct = state.view === 'both' && cur;
+    row(dl, 'Triangles', Math.round(box.triangles + (withProduct ? cur.triangles : 0)).toLocaleString('en-US'));
+    row(dl, 'Carton file', mb(box.meta.glb_bytes));
+    if (withProduct && cur.meta?.glb_bytes) row(dl, 'Product file', mb(cur.meta.glb_bytes));
+  }
+  if (benchResult) row(dl, benchResult.moving === 'camera only' ? 'Orbit test' : `Orbit test, ${benchResult.moving} moving`, `${benchResult.fps.toFixed(0)} fps avg, ${benchResult.fpsP95.toFixed(0)} fps slowest 5%`);
   else if (liveFps && needsRenderRecently()) row(dl, 'While moving', `${liveFps.toFixed(0)} fps`);
 }
 function needsRenderRecently() { return performance.now() - lastFrameWall < 800; }
@@ -1169,21 +1424,35 @@ function showLoading(text, error = false) {
 
 // Switch to a product. Its GLB is fetched on the first selection only; later switches just
 // show the scene graph that is already in memory, so no shader is compiled again.
-async function selectProduct(id) {
+// D-022: `view` picks the product alone, its carton, or both. The carton's GLB is only fetched
+// when one of the two carton views is opened for that product.
+const cartons = new Set();
+async function selectProduct(id, view = state.view) {
   const next = READY.find((p) => p.id === id);
   if (!next) return null;
   const seq = ++selectSeq;
+  if (next !== product) { state.open = 0; state.out = 1; kin.open = 0; kin.out = 1; }
   product = next;
-  state.preset = product.presets[0];
+  state.view = product.carton && VIEWS.includes(view) ? view : 'product';
+  if (state.view === 'both') state.mode = 'view';
+  state.viewPreset = null;
+  state.preset = activePresets()[0];
   state.pump = 'logo';
   state.label = 'true';
   benchResult = null;
   for (const e of loaded.values()) if (e.root) e.root.visible = false;
+  for (const e of cartons) e.root.visible = false;
   cur = null;
+  box = null;
+  fit = null;
+  cartonShadow.visible = false;
+  groundShadow.visible = true;
   buildProductUi();
   applyGroundShadow();
+  applyShadowRig();
   const url = new URL(location.href);
   if (product === READY[0]) url.searchParams.delete('product'); else url.searchParams.set('product', product.id);
+  if (inProduct()) url.searchParams.delete('view'); else url.searchParams.set('view', state.view);
   history.replaceState(null, '', url);
   if (!loaded.get(id)?.root) showLoading('Loading model…');
   refresh({ camera: true });
@@ -1197,11 +1466,28 @@ async function selectProduct(id) {
     throw err;
   }
   if (seq !== selectSeq) return entry;                 // another product was chosen meanwhile
+  if (!inProduct()) {
+    showLoading('Loading carton…');
+    let carton;
+    try {
+      carton = await loadCarton(product, renderer);
+    } catch (err) {
+      console.error(err);
+      if (seq === selectSeq) showLoading('The carton could not be loaded. Serve this folder over http(s) and reload.', true);
+      throw err;
+    }
+    if (seq !== selectSeq) return entry;
+    if (!cartons.has(carton)) { cartons.add(carton); scene.add(carton.root); }
+    box = carton;
+    fit = makeFit(carton.meta, entry.size, product.carton.fit);
+    fit.shift = (fit.side + entry.size.max.x - carton.meta.outer_mm[0] / 2) / 2;   // centres carton + product on the stage
+  }
   cur = entry;
   for (const node of Object.values(entry.parts)) if (node) node.visible = true;
   entry.root.visible = true;
   applyPump();
   applyLabel();
+  settleKinetics();
   showLoading('');
   buildDims();
   updateStats();
@@ -1227,13 +1513,23 @@ window.__luma = {
   products: READY.map((p) => p.id),
   // one-off camera built on the master calibration, e.g. custom({ angle: 115, crop: [384, 600, 260, 220] })
   custom: (p) => {
-    state.preset = { ...product.presets[0], caption: '', ...p, id: 'custom', label: p.label || 'Custom' };
+    state.preset = { ...activePresets().find((x) => x.ref) || product.presets[0], caption: '', ...p, id: 'custom', label: p.label || 'Custom' };
     state.mode = 'compare';
     refresh({ camera: true });
   },
   // camera that looks straight at the QR code (U 0.93 of the label)
   qrView: () => product.qr,
   bench,
+  // D-022: what the checks need to read the carton and the product on their way (tools/check_d022.mjs)
+  snap: (type = 'image/png') => { renderFrame(); return el.canvas.toDataURL(type); },     // the 3D pane as drawn, no page around it
+  current: () => ({ product, presets: activePresets() }),
+  kin,
+  carton: () => box,
+  fit: () => fit,
+  entry: () => cur,
+  hingeAngles,
+  cartonRequested,
+  THREE,
   // light_map.py probe: draw where each mapped surface reads the studio light map instead of its colour
   lightProbe: (on) => { if (cur) { cur.lm.uLmY.value.w = on ? 1 : 0; requestRender(); } },
   state,
@@ -1244,7 +1540,7 @@ window.__luma = {
     const ext = gl.getExtension('WEBGL_debug_renderer_info');
     return {
       renderer: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : 'unknown',
-      product: product.id, loaded: [...loaded.keys()], parts: Object.keys(product.parts),
+      product: product.id, view: state.view, loaded: [...loaded.keys()], cartons: cartonRequested(), parts: Object.keys(product.parts),
       toggles: product.toggles,
       triangles: cur?.triangles ?? 0, firstFrameMs: cur?.firstFrameMs ?? null,
       canvas: [el.canvas.width, el.canvas.height], dpr: renderer.getPixelRatio(),

@@ -35,9 +35,264 @@ const TONER = sideCamera({ full: [1024, 1536], mmPerPx: 48.8 / 420, axisX: 511.5
 const SERUM = sideCamera({ full: [1024, 1536], mmPerPx: 32.3 / 402, axisX: 511.5, baseRow: 1370 });
 const MOIST = sideCamera({ full: [1536, 1024], mmPerPx: 56.5 / 808.2, axisX: 764.3, baseRow: 897, horizon: 570 });
 
+// ------------------------------------------------------------------ cartons (D-022)
+// Reference pictures: the handover's "V5 Clean" renders of its provisional carton model, 1024 × 1024,
+// all drawn with an orthographic camera (matched here with a long lens from 8 m).
+//   front, back, top, bottom: straight views, placed from the carton's box in the picture
+//   angled views: azimuth, elevation, scale and position fitted on the carton's outline by
+//     tools/carton_refs.py (refs.json, `iso_fit`). Closed views can be laid over the reference.
+//     Open views are fitted on the body only and their flaps stand at other angles, and the three
+//     close-ups are set by eye: those are marked `approx` and are only shown side by side.
+const CARTON_FULL = [1024, 1024];
+const FAR = 8000;
+// front: pixels per mm of the straight front and back views (on the carton's axis), baseRow: the row of the table,
+// cap: pixels per mm of the top and bottom views. All read off the carton's box in the picture (refs.json, `straight`).
+function cartonCamera({ H, W, D, front, axisX = 512, baseRow, height = (baseRow - 512) / front, cap, centre = [512, 512], under = centre }) {
+  const side = { full: CARTON_FULL, pxPerMm: front, axisX, baseRow, dist: FAR, height };
+  const top = { full: CARTON_FULL, pxPerMm: cap, centre, dist: FAR };
+  const bottom = { ...top, centre: under };
+  // az: degrees from the front toward the right-hand side, el: degrees above the horizon, px: pixels per mm,
+  // at: a point of the carton in mm (default its centre) and where it sits in the picture
+  const iso = (id, label, ref, { az, el, px, at = [0, H / 2, 0], on }, caption, more = {}) => {
+    const a = az * Math.PI / 180, e = el * Math.PI / 180;
+    const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
+    const right = [Math.cos(a), 0, -Math.sin(a)];
+    const up = [-Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e)];
+    const target = at.map((v, i) => v + right[i] * (512 - on[0]) / px + up[i] * (on[1] - 512) / px);
+    return {
+      id, label, ref, group: 'Angles', kind: 'free', full: CARTON_FULL, open: 0, caption,
+      eye: target.map((v, i) => v + dir[i] * FAR), target, fov: 2 * Math.atan(512 / px / FAR) * 180 / Math.PI, ...more,
+    };
+  };
+  return { side, top, bottom, iso, H, W, D };
+}
+// Cameras of the Product + carton view, from a few numbers per product: how far, how high, where
+// it looks. The default looks down enough to show the top of the carton with its logo. Front,
+// Back, Left and Right sit on the camera dial like the carton's own Front and Back.
+function bothCamera({ dist, height, targetY, minAspect = 0.86, liftZoom = 0.6, liftRise = 60, angle = -22, opening }) {
+  const lift = { liftZoom, liftRise };
+  const base = { kind: 'home', dist, targetY, fov: 22, minAspect, ...lift };
+  const level = targetY + Math.round(dist * 0.24);       // the four straight angles: a little above level, so the top still shows
+  return {
+    homeBoth: { angle, height, ...base },
+    bothPresets: [
+      { id: 'both-front', label: 'Front', group: 'Angles', dial: 0, angle: 0, height: level, ...base },
+      { id: 'both-left', label: 'Left', group: 'Angles', dial: 90, angle: 90, height: level, ...base },
+      { id: 'both-back', label: 'Back', group: 'Angles', dial: 180, angle: 180, height: level, ...base },
+      { id: 'both-right', label: 'Right', group: 'Angles', dial: 270, angle: 270, height: level, ...base },
+      { id: 'both-34', label: 'Three-quarter', group: 'Angles', angle, height, ...base },
+      { id: 'both-above', label: 'From above', group: 'Angles', angle: angle + 4, height: Math.round(dist * 0.95), ...base, targetY: targetY + 20, liftZoom: liftZoom - 0.1 },
+      { id: 'both-opening', label: 'Top opening', group: 'Details', kind: 'home', angle: -12, fov: 22, minAspect: 0.9, liftZoom: 1.1, liftRise, ...opening },
+    ],
+  };
+}
+const FITTED = ' The camera is fitted on the carton’s outline in this picture.';
+const BY_EYE = ' The view is set by eye and shown side by side only.';
+const OTHER_FLAPS = ' The reference opens its flaps to other angles than the model.';
+
+// One carton from its numbers. `camera`, `fitted` and `logo` come from tools/carton_refs.py (refs.json), `eye` is set
+// by eye per carton, `measured` holds what the checks in reports/d022/<product>/ read on this model.
+function carton({ id, size: [W, D, H], paper, ink, interior, camera, fitted, logo, eye, home, both, groundShadow, fit = {}, look = {}, text, measured }) {
+  const C = cartonCamera({ W, D, H, ...camera });
+  const dims = `${W} × ${D} × ${H} mm`;
+  return {
+    model: `assets/models/${id}-carton.glb`,
+    metaUrl: `assets/models/${id}-carton.meta.json`,
+    refBase: `assets/ref/${id}-carton/`,
+    groundShadow,
+    fit,
+    look,
+    home,
+    ...bothCamera(both),
+    presets: [
+      { id: 'front', label: 'Front', group: 'Angles', kind: 'side', angle: 0, ...C.side, ref: 'front.webp', open: 0,
+        caption: 'Front panel, closed. Reference: handover render “01 Closed Front”, orthographic; the model is matched to it.' },
+      { id: 'back', label: 'Back', group: 'Angles', kind: 'side', angle: 180, ...C.side, ref: 'back.webp', open: 0,
+        caption: 'Back panel with the QR code, closed. Reference: handover render “05 Back”, orthographic.' },
+      { id: 'top', label: 'Top', group: 'Angles', kind: 'top', ...C.top, planeY: H, ref: 'top.webp', open: 0,
+        caption: 'Top lid with the logo mark, closed. Reference: handover render “04 Top”, orthographic.' },
+      { id: 'bottom', label: 'Bottom', group: 'Angles', kind: 'bottom', ...C.bottom, planeY: 0, ref: 'bottom.webp', open: 0,
+        caption: 'Bottom lid with barcode and batch block. Reference: handover render “06 Bottom”, orthographic.' },
+      C.iso('elevated', 'Closed ¾', 'elevated.webp', fitted.elevated,
+        `Closed, front and ingredients side. Reference: “03 Closed Elevated”.${FITTED}`),
+      C.iso('rear', 'Closed ¾ rear', 'rear.webp', fitted.rear,
+        `Closed, back and side. Reference: “03 Closed Rear Elevated”.${FITTED}`),
+      C.iso('open', 'Open', 'open.webp', fitted.open,
+        `Fully open: lid with the inner flap print, tongue and both dust flaps. Reference: “07 Open Top”. The camera is fitted on the body; the reference opens its flaps to other angles than the model, so it is shown side by side only.`, { open: 1, approx: true }),
+      C.iso('partly', 'Partly open', 'partly.webp', fitted.partly,
+        `Lid lifted, dust flaps still down. Reference: “14 Partly Open Inspection”. The camera is fitted on the body; the lid and tongue stand at other angles than in the reference, so it is shown side by side only.`, { open: 0.22, approx: true }),
+      C.iso('wordmark', 'Front wordmark', 'emboss.webp', eye.wordmark,
+        `Embossed wordmark on the front panel in soft light. Reference: “11 Matte Emboss Soft”.${BY_EYE}`, { group: 'Details', approx: true }),
+      { id: 'logo', label: 'Top logo', group: 'Details', kind: 'top', ...C.top, planeY: H, crop: logo, ref: 'logo.webp', open: 0,
+        caption: 'Embossed logo mark on the top lid. Crop of the handover render “04 Top”, orthographic.' },
+      C.iso('inner', 'Inner flap', 'inner.webp', eye.inner,
+        `Print on the inside of the lid, seen over the front panel. Reference: “09 Inner Branding”.${BY_EYE}${OTHER_FLAPS}`, { group: 'Details', open: 1, approx: true }),
+      { id: 'interior', label: 'Inside', group: 'Details', kind: 'top', full: CARTON_FULL, ...eye.interior, dist: FAR, planeY: H,
+        ref: 'interior.webp', open: 1, approx: true,
+        caption: `Open carton from straight above: inside colour and the lid print. Reference: “08 Interior Top Down”.${BY_EYE}${OTHER_FLAPS}` },
+      C.iso('closure', 'Fold and edge', 'closure.webp', fitted.closure,
+        `Top closure, closed: lid fold, corner and thumb notch. Reference: “10 Corrected Closure Detail”.${FITTED}`, { group: 'Details' }),
+      C.iso('dust', 'Dust flap', 'dust.webp', eye.dust,
+        `Open top from the side: dust flap, lid and the board edge. Reference: “12 Dust Flap Detail”.${BY_EYE}${OTHER_FLAPS}`, { group: 'Details', open: 1, approx: true }),
+    ],
+    sizesIntro: 'Outside sizes are the handover’s carton sizes, used as given. The board thickness and the fold radius are assumptions; nothing here was measured on a printed carton.',
+    notes: [
+      `Concept carton, not a production proof. The outside sizes (${dims}) are the handover’s; board 0.45 mm and all fold behaviour are assumed.`,
+      `Colour, text, logo and QR code are the handover’s V8 artwork, used as it is and not redrawn. The print is drawn as two flat colours (paper ${paper}, ink ${ink}). The board has its own studio light, apart from the page’s film-like tone curve: a soft box from the upper left, a frontal fill and light from above, held so that no panel reads lighter than its printed colour. Seen straight on, a panel reads a few levels under its printed colour, with a soft gradient down the panel; a side panel is darker and slightly warmer.`,
+      'The board has a real thickness. Each fold turns about the line where the inside faces meet and the outside goes round it on a 0.45 mm arc. The dust flaps fold one board thickness below the lid, so the closed lid lies on them; the flat dieline draws both folds on one line. The round of each fold carries the artwork that lies on its crease line (about 0.7 mm); on the flat panels the print sits where the dieline puts it.',
+      'Warm-ivory board shows only on cut edges, also where the lid’s cut edge lies on top of the side panels. Folds are printed through.',
+      `Closed, the carton is not sealed at its closure corners: the dieline tapers the lid by 0.6 mm and ends the tuck tongue and dust flaps short of the corners. That leaves slits up to 0.5 mm wide (about ${measured.gap} mm² in total), drawn as they are.`,
+      'The emboss on the front wordmark and the top logo is a shading effect (normal map, 0.18 mm assumed). The surface itself stays flat, so the relief does not show on the silhouette, and in soft light it is only a thin light and dark edge.',
+      'Opening order is lid and tuck tongue first, then the two dust flaps. The tongue slides out along the front panel; its path is computed so that it does not cut through the board. No paper spring-back, friction or bending is simulated: panels stay flat. Fully open, lid and dust flaps bend back past upright (105° and 135°); these angles are chosen by eye.',
+      text.fit,
+      'The product is lifted straight up, across and down on a fixed path. It is not held by anything and no hand, insert or tray is shown.',
+      'Inside the carton only the light that comes through the opening is drawn (a simple falloff with depth). The product inside is not darkened to match.',
+      `Reference pictures are the handover’s own 3D renders of a provisional carton model that still had open issues (white fold lines, edge colour, corner gaps, panels cutting through each other). They show intent, not a finished carton. ${text.referenceLight}`,
+      'The glue seam is shown as one clean board edge on the back right corner; the glue tab is trimmed so it stays clear of the flaps. The matte paper carries a fine drawn grain that shows in close-ups only; it is not scanned from a paper sample. Glue, varnish and coating are not shown.',
+    ],
+    status_list: [
+      ['pass', 'Artwork position', text.artwork],
+      ['pass', 'Colour, straight on', text.colour],
+      ['pass', 'QR decode', `A software decoder reads the QR from a straight close-up of the back panel: “${text.qr}”.`],
+      ['open', 'QR phone scan', `Not scanned with a real phone camera. ${text.qrPlain ?? 'The decoder does not read it at the plain Back view size.'}`],
+      ['pass', 'Movement', 'Open–close and in–out checked step by step on a 0.25 mm grid: no panel passes through another, and the product does not touch the board.'],
+      ['open', 'Closure corners', `Slits up to 0.5 mm wide remain at the closure corners (${measured.gap} mm² in total). They follow the dieline; whether they are acceptable needs review.`],
+      ['open', 'Physical size', 'Handover sizes used as given. No measured carton or product exists; fit is computed between two unmeasured models.'],
+      ['open', 'Production', 'Not checked by a carton maker: no board spec, crease allowance, glue or tolerance review.'],
+      ['open', 'Devices', 'Checked in desktop Chrome only. Safari, Android and iPhone not tested.'],
+      ['open', 'Sign-off', 'Needs visual review against the handover renders.'],
+    ],
+  };
+}
+
+const CLEANSER_CARTON = carton({
+  id: 'cleanser', size: [58, 54, 165], paper: '#F5E5E0', ink: '#85403A', interior: '#B57469',
+  camera: { front: 4.4522, baseRow: 512 + 85 * 4.4522, height: 85, cap: 7.4 },
+  fitted: {
+    elevated: { az: 33.876, el: 23.306, px: 4.184, on: [512.1, 521.8] },
+    rear: { az: 213.985, el: 23.113, px: 4.178, on: [512.3, 521.9] },
+    open: { az: 34.5, el: 28.24, px: 3.416, on: [512, 610.7] },
+    partly: { az: 34.612, el: 28.272, px: 3.404, on: [511.8, 611.6] },
+    closure: { az: 32, el: 34.448, px: 11.22, on: [689, 1085.5] },
+  },
+  logo: [352, 372, 320, 280],
+  eye: {
+    wordmark: { az: 14, el: 5, px: 15.5, at: [22.4, 97.5, 27], on: [734, 23] },
+    inner: { az: 0, el: 8, px: 11.9, at: [0, 165, 27], on: [510, 760] },
+    interior: { pxPerMm: 3.81, centre: [510, 528] },
+    dust: { az: -40, el: 30, px: 11, at: [-29, 165, 27], on: [754, 750] },
+  },
+  groundShadow: [0.15, 0.086, 0.014, 0.005],
+  // the pump points over the logo (D-013) and is deeper than the carton: inside, the bottle is turned a quarter turn
+  fit: { yaw: 90 },
+  home: { angle: -34, dist: 720, height: 330, targetY: 112, fov: 22, minAspect: 0.6 },
+  both: { dist: 660, height: 330, targetY: 98, minAspect: 0.86, liftZoom: 0.6, liftRise: 60, opening: { dist: 330, height: 420, targetY: 168 } },
+  measured: { gap: '2.7' },
+  text: {
+    fit: 'The cleanser does not fit facing front: with the pump over the logo (D-013) it is 56.5 mm deep and the carton is 53.1 mm inside. In the carton the whole bottle is turned a quarter turn so the pump lies along the width, with about 0.3 mm to spare on each side. It turns back to face front when it is taken out.',
+    referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 25 levels lighter here and the side about 15.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.98 to 0.99 on the front, the top and the left side, 0.93 and 0.91 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.94 to 0.997, within 0.06 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #EFE0DB to #F1E1DC against #F5E5E0 (ΔE 1.4 to 1.9) and the ink #813E38 to #843F39 against #85403A (ΔE 0.4 to 1.4, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #F1E2DD, under the paper colour. The inside reads #B57469 where it faces the light and darker where a flap leans away.',
+    qr: 'LUMA BEAUTÉ / Purifying Gel Cleanser / 120 mL / LM-CL-120',
+  },
+});
+
+const TONER_CARTON = carton({
+  id: 'toner', size: [58, 54, 168], paper: '#F5ECDA', ink: '#80501F', interior: '#AA7947',
+  camera: { front: 4.4644, baseRow: 892, cap: 7.3748 },
+  fitted: {
+    elevated: { az: 34.03, el: 23.502, px: 4.186, on: [512.1, 515.7] },
+    rear: { az: 214.614, el: 23.239, px: 4.181, on: [512.1, 515.8] },
+    open: { az: 35.142, el: 26.831, px: 3.404, on: [511.8, 605.5] },
+    partly: { az: 35.142, el: 26.831, px: 3.404, on: [511.8, 605.5] },
+    closure: { az: 32, el: 34.246, px: 11.205, on: [688.1, 1100] },
+  },
+  logo: [352, 372, 320, 280],
+  eye: {
+    wordmark: { az: 14, el: 5, px: 15.5, at: [22.2, 99.1, 27], on: [734, 23] },
+    inner: { az: 0, el: 8, px: 11.9, at: [0, 168, 27], on: [510, 760] },
+    interior: { pxPerMm: 3.81, centre: [510, 528] },
+    dust: { az: -40, el: 30, px: 11, at: [-29, 168, 27], on: [754, 750] },
+  },
+  groundShadow: [0.15, 0.086, 0.014, 0.005],
+  home: { angle: -34, dist: 730, height: 335, targetY: 114, fov: 22, minAspect: 0.6 },
+  both: { dist: 670, height: 335, targetY: 100, minAspect: 0.86, liftZoom: 0.6, liftRise: 60, opening: { dist: 330, height: 423, targetY: 171 } },
+  measured: { gap: '2.9' },
+  text: {
+    fit: 'The toner stands in the middle of the carton floor, facing front, at its real size: 48.9 mm across in a space of 57.1 × 53.1 mm. That leaves about 4.1 mm on each side across the width, 2.1 mm in front and behind, and 19.5 mm above the cap. Nothing holds it in place and no insert is shown.',
+    referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 24 levels lighter here and the side about 14.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.91 to 0.995 on the front, the top and the left side, 0.94 and 0.73 on the back and the right side, which carry small text that is a pixel or two thin at that size). Close-ups of the wordmark, the small text and the QR code reach 0.93 to 0.997, within 0.07 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #EFE7D5 to #F1E8D6 against #F5ECDA (ΔE 1.4 to 1.9) and the ink #7C4E1E to #7F4F1F against #80501F (ΔE 0.6 to 1.5, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #F1E9D7, under the paper colour. The inside reads #AA7947 where it faces the light and darker where a flap leans away.',
+    qr: 'LUMA BEAUTÉ / Hydrating Essence Toner / 150 mL / LM-TN-150',
+    qrPlain: 'The decoder also reads it at the plain Back view size, but not in the three-quarter rear view.',
+  },
+});
+
+const SERUM_CARTON = carton({
+  id: 'serum', size: [44, 42, 125], paper: '#EFE3EB', ink: '#70465E', interior: '#946D80',
+  camera: { front: 4.4743, baseRow: 891, cap: 7.395 },
+  fitted: {
+    elevated: { az: 34, el: 24.255, px: 4.2, on: [512, 598] },
+    rear: { az: 215, el: 23.169, px: 4.182, on: [512.3, 598.2] },
+    open: { az: 34, el: 26.058, px: 3.421, on: [511.9, 667.3] },
+    partly: { az: 34, el: 26.058, px: 3.421, on: [511.9, 667.3] },
+    closure: { az: 32, el: 38.567, px: 10.83, on: [635.3, 894.5] },
+  },
+  logo: [352, 372, 320, 280],
+  eye: {
+    wordmark: { az: 30, el: 5, px: 13.5, at: [17, 46, 21], on: [674, 548] },
+    inner: { az: 0, el: 8, px: 15.7, at: [0, 125, 21], on: [510, 760] },
+    interior: { pxPerMm: 3.81, centre: [510, 528] },
+    dust: { az: -40, el: 30, px: 11.7, at: [-22, 125, 21], on: [696, 696] },
+  },
+  groundShadow: [0.114, 0.065, 0.011, 0.004],
+  home: { angle: -34, dist: 560, height: 255, targetY: 85, fov: 22, minAspect: 0.6 },
+  both: { dist: 530, height: 265, targetY: 76, minAspect: 0.86, liftZoom: 0.6, liftRise: 50, opening: { dist: 260, height: 330, targetY: 128 } },
+  measured: { gap: '2.7' },
+  text: {
+    fit: 'The serum stands in the middle of the carton floor, facing front, at its real size: 32.3 mm across in a space of 43.1 × 41.1 mm. That leaves about 5.4 mm on each side across the width, 4.4 mm in front and behind, and 22.5 mm above the dropper bulb. Nothing holds it in place and no insert is shown.',
+    referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 25 levels lighter here and the side about 15.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.97 to 0.99 on the front, the top and the left side, 0.85 and 0.93 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.96 to 0.996, within 0.04 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #EADEE6 to #EBDFE7 against #EFE3EB (ΔE 1.4 to 1.8) and the ink #6D445B to #6F455D against #70465E (ΔE 0.4 to 1.2, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #EADEE6, under the paper colour. The inside reads #946D80 where it faces the light and darker where a flap leans away.',
+    qr: 'LUMA BEAUTÉ / Brightening Serum / 30 mL / LM-SR-030',
+  },
+});
+
+const MOISTURIZER_CARTON = carton({
+  id: 'moisturizer', size: [82, 78, 76], paper: '#E9ECDF', ink: '#4F5A37', interior: '#808268',
+  camera: { front: 4.4786, baseRow: 893, cap: 7.3624 },
+  fitted: {
+    elevated: { az: 34, el: 24.516, px: 4.189, on: [511.9, 692.1] },
+    rear: { az: 214.452, el: 23.549, px: 4.187, on: [512, 691.8] },
+    open: { az: 35.144, el: 28.828, px: 3.425, on: [511.9, 744.4] },
+    partly: { az: 35, el: 28.923, px: 3.425, on: [512, 744.2] },
+    closure: { az: 37.044, el: 40.154, px: 10.969, on: [773.1, 582.8] },
+  },
+  logo: [352, 372, 320, 280],
+  eye: {
+    wordmark: { az: 12, el: 5, px: 17.4, at: [0, 16, 39], on: [498, 495] },
+    inner: { az: 0, el: 8, px: 9, at: [0, 76, 39], on: [510, 760] },
+    interior: { pxPerMm: 3.81, centre: [510, 528] },
+    dust: { az: -40, el: 30, px: 10.5, at: [-41, 76, 39], on: [920, 880] },
+  },
+  groundShadow: [0.2, 0.13, 0.012, 0.004],
+  home: { angle: -34, dist: 540, height: 270, targetY: 42, fov: 22, minAspect: 0.6 },
+  both: { dist: 520, height: 300, targetY: 40, minAspect: 0.86, liftZoom: 0.6, liftRise: 50, opening: { dist: 300, height: 330, targetY: 79 } },
+  measured: { gap: '3.2' },
+  text: {
+    fit: 'The jar stands in the middle of the carton floor, facing front, at its real size: 56.5 mm across in a space of 81.1 × 77.1 mm. That leaves about 12.3 mm on each side across the width, 10.3 mm in front and behind, and 25.4 mm above the lid. The jar is not scaled up to fill the carton, nothing holds it in place and no insert is shown, so in a real carton it would be loose.',
+    referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 27 levels lighter here and the side about 21.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.95 to 0.99 on the front, the top and the left side, 0.94 and 0.80 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.95 to 0.99, within 0.07 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #E5E8DB against #E9ECDF (ΔE 1.4) and the ink #4D5835 to #4E5936 against #4F5A37 (ΔE 0.4 to 1.0, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #E3E6DA, under the paper colour. The inside reads #808268 where it faces the light and darker where a flap leans away.',
+    qr: 'LUMA BEAUTÉ / Barrier Repair Moisturizer / 50 mL / LM-MO-050',
+    qrPlain: 'The decoder also reads it at the plain Back view size, but not in the three-quarter rear view.',
+  },
+});
+
 export const PRODUCTS = [
   {
     id: 'cleanser',
+    carton: CLEANSER_CARTON,
     name: 'Cleanser',
     title: 'Purifying Gel Cleanser',
     meta: '120 mL · LM-CL-120 · Rose Clay #C77E73',
@@ -111,6 +366,7 @@ export const PRODUCTS = [
   },
   {
     id: 'toner',
+    carton: TONER_CARTON,
     name: 'Toner',
     title: 'Hydrating Essence Toner',
     meta: '150 mL · LM-TN-150 · Honey Amber #BA8242',
@@ -174,6 +430,7 @@ export const PRODUCTS = [
   },
   {
     id: 'serum',
+    carton: SERUM_CARTON,
     name: 'Serum',
     title: 'Brightening Serum',
     meta: '30 mL · LM-SR-030 · Muted Plum #906074',
@@ -237,6 +494,7 @@ export const PRODUCTS = [
   },
   {
     id: 'moisturizer',
+    carton: MOISTURIZER_CARTON,
     name: 'Moisturizer',
     title: 'Barrier Repair Moisturizer',
     meta: '50 mL · LM-MO-050 · Olive Sage #85876A',

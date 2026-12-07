@@ -121,13 +121,16 @@ function setFacts(p) {
 // ------------------------------------------------------------------ the turntable dial
 // Preset angle a puts the camera at (-sin a, cos a) seen from above with the front (0°) toward the
 // viewer, so on the dial 0° is at the bottom, 90° on the left, 180° at the top.
-function decorateDial(p) {
+function decorateDial(presets) {
   for (const b of $$('button[data-preset]', el.presets)) {
-    const preset = p.presets.find((x) => x.id === b.dataset.preset);
-    if (preset && preset.group === 'Angles' && preset.kind === 'side') {
+    const preset = presets.find((x) => x.id === b.dataset.preset);
+    // D-022: a view of product and carton together has no reference camera; it says where it sits on the dial
+    const onDial = preset && preset.group === 'Angles' && (preset.kind === 'side' || typeof preset.dial === 'number');
+    if (onDial) {
+      const angle = preset.dial ?? preset.angle;
       b.classList.add('on-dial');
-      b.dataset.angle = String(preset.angle);
-      b.setAttribute('aria-label', `Angle ${preset.angle}°`);
+      b.dataset.angle = String(angle);
+      b.setAttribute('aria-label', preset.kind === 'side' ? `Angle ${angle}°` : `${preset.label}, ${angle}°`);
     }
   }
   layoutDial();
@@ -180,7 +183,7 @@ document.addEventListener('luma:product', (e) => {
   const line = setTitle(p.title);
   setFacts(p);
   decorateShelf();
-  decorateDial(p);
+  decorateDial(e.detail.presets);
   if (!first && last.product !== p.id) motion.productChange({ line, tint: p.color, prevTint });
   last.product = p.id;
 });
@@ -202,9 +205,10 @@ document.addEventListener('luma:state', (e) => {
 });
 
 // A preset picked in Orbit view opens Compare at that preset (app.js sets the preset first).
+// A preset without a reference picture (D-022, product + carton) only moves the camera.
 el.presets.addEventListener('click', (e) => {
   const b = e.target.closest('button[data-preset]');
-  if (b && luma.state.mode === 'view') luma.set({ mode: 'compare' });
+  if (b && b.dataset.ref && luma.state.mode === 'view') luma.set({ mode: 'compare' });
 });
 
 luma.controls.addEventListener('change', () => updateNeedle(true));
@@ -215,13 +219,13 @@ document.fonts?.ready.then(() => placeLines(false));
 // ------------------------------------------------------------------ start
 // app.js has already built the first product's UI before this module ran, so replay it once.
 {
-  const p = PRODUCTS.find((x) => x.presets.includes(luma.state.preset)) || PRODUCTS[0];
+  const { product: p, presets } = luma.current();
   root.style.setProperty('--tint', p.color);
   root.style.setProperty('--tint-ink', markColour(p.color));
   setTitle(p.title);
   setFacts(p);
   decorateShelf();
-  decorateDial(p);
+  decorateDial(presets);
   last.product = p.id;
   last.mode = luma.state.mode;
   last.layout = luma.state.layout;

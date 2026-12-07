@@ -1,0 +1,240 @@
+{
+ "source": "LM-MO-050-Moisturizer",
+ "size_mm": [
+  82.0,
+  78.0,
+  76.0
+ ],
+ "board_mask": "tint along the paper colour #E9ECDF",
+ "files": {
+  "front.webp": {
+   "from": "01-Closed-Front.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 7900
+  },
+  "back.webp": {
+   "from": "05-Back.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 14412
+  },
+  "top.webp": {
+   "from": "04-Top.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 7632
+  },
+  "logo.webp": {
+   "from": "04-Top.png",
+   "crop": [
+    352,
+    372,
+    672,
+    652
+   ],
+   "bytes": 1910
+  },
+  "bottom.webp": {
+   "from": "06-Bottom.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 9784
+  },
+  "elevated.webp": {
+   "from": "03-Closed-Elevated.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 13022
+  },
+  "rear.webp": {
+   "from": "03-Closed-Rear-Elevated.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 16592
+  },
+  "open.webp": {
+   "from": "07-Open-Top.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 14912
+  },
+  "interior.webp": {
+   "from": "08-Interior-Top-Down.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 8112
+  },
+  "inner.webp": {
+   "from": "09-Inner-Branding.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 3340
+  },
+  "closure.webp": {
+   "from": "10-Corrected-Closure-Detail.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 22606
+  },
+  "emboss.webp": {
+   "from": "11-Matte-Emboss-Soft.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 10930
+  },
+  "dust.webp": {
+   "from": "12-Dust-Flap-Detail.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 14068
+  },
+  "partly.webp": {
+   "from": "14-Partly-Open-Inspection.png",
+   "px": [
+    1024,
+    1024
+   ],
+   "bytes": 12732
+  }
+ },
+ "box_px": {
+  "front": [
+   328,
+   550,
+   696,
+   893
+  ],
+  "back": [
+   329,
+   550,
+   696,
+   892
+  ],
+  "top": [
+   210,
+   225,
+   814,
+   799
+  ],
+  "bottom": [
+   210,
+   225,
+   814,
+   799
+  ]
+ },
+ "straight": {
+  "front": {
+   "px_per_mm": 4.4786,
+   "axis_x": 512.0,
+   "base_row": 893
+  },
+  "back": {
+   "px_per_mm": 4.466,
+   "axis_x": 512.5,
+   "base_row": 892
+  },
+  "top": {
+   "px_per_mm": 7.3624,
+   "centre": [
+    512.0,
+    512.0
+   ]
+  },
+  "bottom": {
+   "px_per_mm": 7.3624,
+   "centre": [
+    512.0,
+    512.0
+   ]
+  }
+ },
+ "iso_fit": {
+  "elevated": {
+   "az_el_px_cx_cy": [
+    34.0,
+    24.516,
+    4.189,
+    511.932,
+    692.148
+   ],
+   "iou": 0.9962,
+   "rows": null
+  },
+  "rear": {
+   "az_el_px_cx_cy": [
+    214.452,
+    23.549,
+    4.187,
+    512.029,
+    691.75
+   ],
+   "iou": 0.9976,
+   "rows": null
+  },
+  "open": {
+   "az_el_px_cx_cy": [
+    35.144,
+    28.828,
+    3.425,
+    511.87,
+    744.351
+   ],
+   "iou": 0.9979,
+   "rows": [
+    711,
+    1024
+   ]
+  },
+  "closure": {
+   "az_el_px_cx_cy": [
+    37.044,
+    40.154,
+    10.969,
+    773.143,
+    582.844
+   ],
+   "iou": 0.9983,
+   "rows": null
+  },
+  "partly": {
+   "az_el_px_cx_cy": [
+    35.0,
+    28.923,
+    3.425,
+    512.019,
+    744.157
+   ],
+   "iou": 0.997,
+   "rows": [
+    711,
+    1024
+   ]
+  }
+ }
+}
