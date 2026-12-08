@@ -117,8 +117,10 @@ const STUDIO = { key: 0.378, fill: 0.419, sky: 0.528, wrap: 0.3, distance: 0.75,
 //   far    from a distance a slope is hardly a pixel wide and half lost: there all of it is drawn this much stronger
 //   deep   the most a slope or its shadow may take away: on matte board it never goes black
 //   glow   the most the sheen may add: the ink keeps its colour on the lit side
+//   calm   what is left of the light edge (lift and sheen) where the front panel lies in the shade or is seen at an
+//          angle (D-025): there a light edge of full strength stands out from the darker board like the border of a sticker
 //   lid    from a distance more of it, and a longer fine shadow, for the lid: the first views see it at a low angle
-const RELIEF = { lift: 1.0, sheen: 0.36, shade: 0.55, low: 0.4, far: 2.8, deep: 0.5, lid: 1.6, glow: 0.15 };
+const RELIEF = { lift: 1.0, sheen: 0.36, shade: 0.55, low: 0.4, far: 2.8, deep: 0.5, lid: 1.6, glow: 0.15, calm: 0.16 };
 const RELIEF_GLSL = `
   uniform sampler2D uLumaHeight; uniform vec4 uLumaRelief; uniform float uLumaLid; uniform vec3 uLumaLidKey; uniform vec2 uLumaPx; uniform vec3 uLumaRise;         // height (mm), slope at the end of the picture's range, strength from a distance
   varying vec3 vLumaFlat; varying vec3 vLumaRight; varying vec3 vLumaDown;
@@ -275,7 +277,12 @@ function paper(face, old, shared, look, maxAniso, art, piece) {
           lB *= mix(mix(0.45, 1.0 / (1.0 + lD * lD), lIn.x * lIn.y), 1.0, lGroove);` : `
           float lUp = 1.0 - abs(lG.y);
           lB += ${STUDIO.bounce.toFixed(3)} * lUp * exp(-max(vLumaWorld.y, 0.0) / 0.05);
-          lB *= 1.0 - ${STUDIO.contact.toFixed(3)} * lUp * exp(-max(vLumaWorld.y, 0.0) / 0.005);`;
+          lB *= 1.0 - ${STUDIO.contact.toFixed(3)} * lUp * exp(-max(vLumaWorld.y, 0.0) / 0.005);${kind === 'edge' ? `
+          // the cut edges between the walls (glue tab, bottom tongue) get no more light than the board they
+          // stand on (D-025); those that face down are only seen from below, where the light comes from the other side
+          vec2 lIn = step(abs(vLumaWorld.xz - uLumaCavityBox.xy), uLumaCavityBox.zw);
+          float lD = max(uLumaCavity.x - vLumaWorld.y, 0.0) / (uLumaCavity.y * uLumaCavity.z);
+          lB *= mix(1.0, 1.0 / (1.0 + lD * lD), lIn.x * lIn.y * step(2.0 * uLumaFold, vLumaWorld.y) * step(-0.5, lG.y));` : ''}`;
     shader.fragmentShader = f.replace('#include <opaque_fragment>', `
         {${grainHere}
           vec3 lN = normalize(inverseTransformDirection(normal, viewMatrix));
@@ -306,7 +313,9 @@ ${raised ? '' : `
           float lSh = 1.0;
           #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
             DirectionalLightShadow lS = directionalLightShadows[ 0 ];
-            lSh = receiveShadow ? getShadow(directionalShadowMap[ 0 ], lS.shadowMapSize, lS.shadowIntensity, lS.shadowBias, lS.shadowRadius, vDirectionalShadowCoord[ 0 ]) : 1.0;
+            // Inside the box the usual bias let a strip of key light, 0.4 mm wide, through at the upright corners: a light line
+            // on printed board (D-025). The walls cast with their far side, 0.45 mm behind, so the bias may go the other way there.
+            lSh = receiveShadow ? getShadow(directionalShadowMap[ 0 ], lS.shadowMapSize, lS.shadowIntensity, ${kind === 'cavity' ? '0.0004' : 'lS.shadowBias'}, lS.shadowRadius, vDirectionalShadowCoord[ 0 ]) : 1.0;
             // a face turned away from the key is not in its own cast shadow; the wrapped light stays soft
             lSh = mix(1.0, lSh, uLumaStudio.w * smoothstep(0.0, 0.12, dot(lG, lTo)));
           #endif
@@ -327,18 +336,31 @@ ${raised ? `
           // above (app.js, TOP_LIGHT): lit from the front, the near edges are light and the mark reads as flat or sunk.
           vec3 lRe = uLumaLid > 1.0 ? normalize(mix(lTo, uLumaLidKey, lLid)) : lTo;
           float lSlope = (dot(lN, lRe) - dot(lG, lRe)) * lFar;
+          // The light edge of the wordmark: all of it while the panel faces the key and the camera, as in the first views.
+          // Turned away from either it fades and draws back to the foot of the letter, so it is also thinner (D-025).
+          float lCalm = 1.0, lNear = 1.0;
+          if (uLumaLid <= 1.0) {
+            float lFull = smoothstep(0.45, 0.65, dot(lG, lTo)) * smoothstep(0.45, 0.70, dot(lG, normalize(cameraPosition - vLumaWorld))) * smoothstep(0.0, 0.9, lSh);
+            lCalm = mix(${RELIEF.calm.toFixed(2)}, 1.0, lFull);
+            lNear = mix(smoothstep(0.28, 0.62, texture2D(uLumaHeight, vMapUv).b), 1.0, lFull);
+            // what the plain studio light already gives the slope over the flat panel fades with it
+            float lK0 = max((dot(lG, lTo) + ${STUDIO.wrap.toFixed(2)}) / ${(1 + STUDIO.wrap).toFixed(2)}, 0.0) * (uLumaStudio.x * uLumaStudio.x) / (lDist * lDist) * lSh;
+            float lF0 = 0.5 + 0.5 * dot(lG, uLumaView);
+            float lMore = ${STUDIO.key.toFixed(3)} * (lK - lK0) + ${STUDIO.fill.toFixed(3)} * (lF * lF - lF0 * lF0) + ${STUDIO.sky.toFixed(3)} * 0.5 * dot(lN - lG, uLumaSky);
+            lB -= max(lMore, 0.0) * (1.0 - lCalm * lNear);
+          }
           float lLess = (1.0 + min(uLumaRelief.x * lSlope, 0.0) / lB) * (1.0 - uLumaRelief.z * lFar * lSh * lumaFineShade(vMapUv, lRe, lG, mix(1.0, uLumaLid, lOff)));
-          lB = (lB + uLumaRelief.x * max(lSlope, 0.0)) * (1.0 - ${RELIEF.deep.toFixed(2)} * tanh((1.0 - lLess) / ${RELIEF.deep.toFixed(2)}));` : ''}
+          lB = (lB + uLumaRelief.x * lCalm * lNear * max(lSlope, 0.0)) * (1.0 - ${RELIEF.deep.toFixed(2)} * tanh((1.0 - lLess) / ${RELIEF.deep.toFixed(2)}));` : ''}
           lB *= 1.0 + lGrain.z * uLumaStudio.z;
           // soft shoulder: the brightest panel comes up to the printed colour and never passes it
           lB = lB < 0.9 ? lB : 0.9 + 0.1 * tanh((lB - 0.9) / 0.1);
           vec3 lWarm = mix(vec3(1.0), vec3(${STUDIO.warm.map((v) => v.toFixed(2)).join(', ')}), clamp(1.0 - lB / 0.95, 0.0, 1.0));
           outgoingLight = diffuseColor.rgb * lB * lWarm;${raised ? `
-          outgoingLight += ${RELIEF.glow.toFixed(2)} * tanh(uLumaRelief.y * lSh * max(lSlope, 0.0) / ${RELIEF.glow.toFixed(2)}) * lInk * (0.7 * lumaToLinear(uLumaPaper) + 1.3 * diffuseColor.rgb);` : ''}
+          outgoingLight += ${RELIEF.glow.toFixed(2)} * tanh(uLumaRelief.y * lCalm * lSh * max(lSlope, 0.0) / ${RELIEF.glow.toFixed(2)}) * lInk * (0.7 * lumaToLinear(uLumaPaper) + 1.3 * diffuseColor.rgb);` : ''}
         }
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `luma-carton-${face}-8${art ? '' : '-picture'}`;
+  m.customProgramCacheKey = () => `luma-carton-${face}-12${art ? '' : '-picture'}`;
   return m;
 }
 
