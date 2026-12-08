@@ -210,6 +210,12 @@ html:not(.js) .seg button[aria-pressed="true"] { text-decoration: underline 2px;
 .loading.error { color: var(--ink); }
 .stage[data-ground="dark"] .loading.error { color: #F3C9BF; }
 
+/* no WebGL: a still picture on the stage; what needs the 3D model is not on the page */
+.pane .still { display: none; }
+[data-still] .pane .still { display: block; object-fit: contain; }
+[data-still] :is(#gl, .toolbar, .pose, .pose-set, .kinetic, .camera > *, .block[aria-labelledby="h-display"]) { display: none !important; }
+@media (max-width: 1023px) { [data-still] .camera { display: none; } }
+
 /* the fill: the tint of the next product rises through the stage when the product changes */
 .veil {
   position: absolute; inset: 0; z-index: 3;
@@ -241,6 +247,22 @@ html:not(.js) .seg button[aria-pressed="true"] { text-decoration: underline 2px;
 .kinetic-row output { font-variant-numeric: tabular-nums; text-align: right; }
 .kinetic-row :disabled { opacity: 0.45; cursor: not-allowed; }
 .kinetic .hint { padding-left: 74px; }
+
+/* D-024: what a drag moves, and how the product is held. Both lie over the top right of the stage, in the
+   stage's own grid area, so the stage keeps exactly the size it had before. */
+.pose, .pose-set { grid-area: stage; align-self: start; justify-self: end; z-index: 2; box-sizing: border-box; width: 214px; margin: 6px 6px 0 0; }
+.pose[hidden], .pose-set[hidden] { display: none; }
+.pose .seg.small { margin: 0; }
+.pose .kinetic-name { white-space: nowrap; text-align: right; }
+.pose { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px; }
+.pose .seg.small, .pose-set { background: rgba(251, 247, 240, 0.92); }
+.pose-set { margin-top: 48px; padding: 4px 8px 6px; border: 1px solid var(--hair); border-radius: 2px; display: grid; gap: 0; }
+.pose-row { display: grid; grid-template-columns: 26px minmax(0, 1fr) 56px; align-items: center; gap: 6px; min-height: 28px; }
+.pose-row input { min-width: 0; width: 100%; accent-color: var(--ink); }
+.pose-row output { font-size: 13px; font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.pose-set .btn { justify-self: end; min-height: 28px; padding: 3px 10px; }
+.pose-set .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
+.stage[data-ground="dark"] ~ .pose .kinetic-name { color: var(--ivory); }
 
 .caption {
   grid-area: caption;
@@ -426,7 +448,7 @@ html.js.is-entering .camera > * { visibility: hidden; }
   .desk { display: block; height: auto; min-height: 0; }
   .bench {
     grid-template-columns: minmax(0, 1fr);
-    grid-template-areas: "view" "toolbar" "stage" "kinetic" "under" "caption" "camera";
+    grid-template-areas: "view" "toolbar" "stage" "pose" "kinetic" "under" "caption" "camera";
     padding: 0 var(--gut);
   }
   .view-pick { grid-area: view; height: auto; margin: 0; padding: 12px 0 0; background: none; }
@@ -439,6 +461,9 @@ html.js.is-entering .camera > * { visibility: hidden; }
   .seg button { min-height: 44px; }
   .stage { height: min(68svh, 128vw); padding: 10px; }
   .stage[data-mode="compare"] { --fit: auto; height: auto; }
+  .pose { margin: 4px 0 0; width: auto; }
+  .pose-set { grid-area: pose; justify-self: stretch; width: auto; margin: 8px 0 0; }
+  .pose-row, .pose-row input, .pose-set .btn { min-height: 44px; }
   .caption { padding: 10px 0 4px; }
   .camera {
     border-right: 0; padding: 14px 0 22px; overflow: visible;

@@ -84,6 +84,27 @@
       <div class="veil" aria-hidden="true"></div>
     </div>
 
+    <div class="pose" id="pose" hidden>
+      <span class="kinetic-name" id="drag-label">Drag</span>
+      <div class="seg small" id="drag-seg" role="group" aria-label="Dragging on the stage moves">
+        <button type="button" data-drag="camera" aria-pressed="true">Camera</button>
+        <button type="button" data-drag="product" aria-pressed="false">Product</button>
+      </div>
+    </div>
+    <div class="pose-set" id="pose-set" role="group" aria-label="Product position" hidden>
+      <div class="pose-row">
+        <label class="kinetic-name" for="tilt">Tilt</label>
+        <input type="range" id="tilt" min="-30" max="30" value="0" step="1">
+        <output id="tilt-out" for="tilt">0°</output>
+      </div>
+      <div class="pose-row">
+        <label class="kinetic-name" for="turn">Turn</label>
+        <input type="range" id="turn" min="-180" max="180" value="0" step="5">
+        <output id="turn-out" for="turn">0°</output>
+      </div>
+      <button type="button" class="btn" id="upright">Reset product</button>
+    </div>
+
     <div class="kinetic" id="kinetic" hidden>
       <div class="kinetic-row" id="open-row">
         <span class="kinetic-name" id="open-label">Carton</span>
