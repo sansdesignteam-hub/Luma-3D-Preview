@@ -192,7 +192,7 @@ document.addEventListener('luma:state', (e) => {
   const { state } = e.detail;
   el.bench.dataset.mode = state.mode;
   const bg = BACKGROUNDS.find((b) => b.id === state.bg[state.mode]);
-  el.stage.dataset.ground = bg && bg.id === 'espresso' ? 'dark' : 'light';
+  el.stage.dataset.ground = { espresso: 'dark', rose: 'mid' }[bg?.id] || 'light';
   const modeChanged = last.mode !== null && last.mode !== state.mode;
   const layoutChanged = last.layout !== null && last.layout !== state.layout;
   const presetChanged = last.preset !== null && last.preset !== state.preset.id;

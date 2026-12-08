@@ -263,6 +263,13 @@ html:not(.js) .seg button[aria-pressed="true"] { text-decoration: underline 2px;
 .pose-set .btn { justify-self: end; min-height: 28px; padding: 3px 10px; }
 .pose-set .btn:disabled { opacity: 0.45; cursor: not-allowed; transform: none; }
 .stage[data-ground="dark"] ~ .pose .kinetic-name { color: var(--ivory); }
+/* Rose Clay: Espresso Plum straight on it is 4.37:1, so the word also gets the light ground of the buttons beside it */
+.stage[data-ground="mid"] ~ .pose .kinetic-name {
+  justify-self: end; margin-right: -6px; padding: 3px 6px; border-radius: 2px;
+  background: rgba(251, 247, 240, 0.92); color: var(--ink);
+}
+/* the focus ring of these buttons lies on the stage itself */
+.stage[data-ground="dark"] ~ .pose :focus-visible { outline-color: var(--ivory); }
 
 .caption {
   grid-area: caption;
