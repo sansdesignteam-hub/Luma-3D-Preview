@@ -6,7 +6,7 @@
  "axes": "x right seen from the front, y up, z toward the front; origin at the centre of the footprint",
  "source": {
   "structure": "LM-SR-030-Serum/Structure-and-Hinges.json",
-  "artwork": "Exterior-Atlas-4096.png, Interior-Reverse-Atlas-4096.png, Emboss-Selection-4096.png (V8)"
+  "artwork": "Exterior-Atlas-4096.png, Interior-Reverse-Atlas-4096.png, Emboss-Selection.svg (V8)"
  },
  "outer_mm": [
   44.0,
@@ -1832,25 +1832,6 @@
    "two_colour_residual_mean_levels": 0.002169621594115885,
    "distinct_colours_in_atlas": 30
   },
-  "emboss": {
-   "file": "carton-emboss.png",
-   "px": [
-    1631,
-    2048
-   ],
-   "px_per_mm": 8.86413043478261,
-   "relief_mm": 0.18,
-   "blur_sigma_mm": 0.16,
-   "max_slope_deg": 22.601026766523137,
-   "mask_bbox_mm": [
-    28.927980386147716,
-    27.01072632546736,
-    137.4783941158443,
-    170.41005209929511
-   ],
-   "mask_coverage": 0.011740597705332517,
-   "encoding": "R = normal x (+ to the right of the atlas), G = normal y (+ down the atlas), z = sqrt(1 - x2 - y2)"
-  },
   "inside": {
    "file": "carton-inside.png",
    "px": [
@@ -1868,6 +1849,60 @@
    "border_is_flat": true,
    "branding_srgb": "#F8F1E7"
   }
+ },
+ "relief": {
+  "height_mm": 0.4,
+  "sigma_mm": 0.34,
+  "picture": {
+   "px": [
+    1840,
+    2310
+   ],
+   "slope": 0.6,
+   "encoding": "R, G: (slope right, slope down) = (value - 128) / 127 * slope; B: height / height_mm"
+  },
+  "pieces": [
+   {
+    "node": "CartonReliefFront",
+    "parent": "CartonBody",
+    "normal": [
+     -0.0,
+     -0.0,
+     1.0
+    ],
+    "right": [
+     1.0,
+     0.0,
+     -0.0
+    ],
+    "down": [
+     -0.0,
+     -1.0,
+     0.0
+    ]
+   },
+   {
+    "node": "CartonReliefTop",
+    "parent": "CartonLid",
+    "normal": [
+     0.0,
+     1.0,
+     -0.0
+    ],
+    "right": [
+     -1.0,
+     -0.0,
+     0.0
+    ],
+    "down": [
+     0.0,
+     0.0,
+     -1.0
+    ]
+   }
+  ],
+  "source": "Emboss-Selection.svg (V8)",
+  "mesh_error_mm": 0.06137305143736485
  },
  "mesh": {
   "CartonBody": {
@@ -1889,9 +1924,17 @@
   "CartonDustB": {
    "verts": 72,
    "tris": 34
+  },
+  "CartonReliefFront": {
+   "verts": 11649,
+   "tris": 22384
+  },
+  "CartonReliefTop": {
+   "verts": 1791,
+   "tris": 3445
   }
  },
- "mesh_total_tris": 768,
+ "mesh_total_tris": 26597,
  "dims": [
   [
    "Carton outside, W \u00d7 D \u00d7 H",
@@ -1920,8 +1963,8 @@
   ],
   [
    "Emboss relief",
-   "0.18 mm",
-   "normal map only"
+   "0.4 mm",
+   "screen value, not a print spec"
   ]
  ],
  "glb_images": {
@@ -1929,14 +1972,10 @@
    "bytes": 157136,
    "sha256": "fbd7950f291a343629e8bacba83090004b53b2cb39040de03ebff6a3a4546fc6"
   },
-  "carton-emboss.png": {
-   "bytes": 50532,
-   "sha256": "adf5d1b3f8640440d2cb07e451cc2f8d20936e68397ac2ae5347506636f7c22a"
-  },
   "carton-inside.png": {
    "bytes": 19578,
    "sha256": "7891ca16c204562837a1cfa0d81dca9319604e8464d9715258d5c3e9cadf5a6b"
   }
  },
- "glb_bytes": 295024
+ "glb_bytes": 831376
 }

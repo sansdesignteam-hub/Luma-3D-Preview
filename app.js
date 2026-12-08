@@ -4,7 +4,8 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { PRODUCTS, BACKGROUNDS } from './products.js';
 import { LOOKS } from './looks.js';
-import { loadCarton, poseCarton, moveCarton, makeFit, hingeAngles, cartonRequested, studioCarton } from './carton.js';
+import { loadOutlines, FADE, OUTLINE_GLSL } from './vector.js';
+import { CARTON_STENCIL, loadCarton, poseCarton, moveCarton, makeFit, hingeAngles, cartonRequested, studioCarton } from './carton.js';
 
 const MM = 0.001;
 const T0 = performance.now();
@@ -58,13 +59,22 @@ const el = {
 // ------------------------------------------------------------------ renderer
 let renderer;
 try {
-  renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true, powerPreference: 'high-performance' });
+  renderer = new THREE.WebGLRenderer({ canvas: el.canvas, antialias: true, stencil: true, powerPreference: 'high-performance' });
 } catch (err) {
   el.loading.textContent = 'This browser could not start WebGL, so the 3D model cannot be shown.';
   el.loading.classList.add('error');
   throw err;
 }
-renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+const screenRatio = () => Math.min(window.devicePixelRatio || 1, 2);
+renderer.setPixelRatio(screenRatio());
+// D-023: the carton's folds, cut edges and slits are thinner than a pixel of a plain (DPR 1) screen and come out
+// as dotted lines. There the views with a carton are drawn twice as fine and the browser averages them. If the
+// middle frame of 45 takes more than 22 ms while something moves, the page goes back to one pixel per screen pixel for good.
+let fine = true;
+function applyPixelRatio() {
+  const want = !inProduct() && fine ? Math.max(screenRatio(), 2) : screenRatio();
+  if (renderer.getPixelRatio() !== want) renderer.setPixelRatio(want);
+}
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.NeutralToneMapping;
 renderer.toneMappingExposure = 1.0;
@@ -164,6 +174,20 @@ function applyGroundShadow() {
 const cartonShadow = makeGroundShadow();
 cartonShadow.visible = false;
 rig.add(cartonShadow);
+// D-023: the pane has the colour of the page, so a shadow that runs past its edge would end in a straight
+// line. In the orbit views with a carton it fades out over the last part of the pane instead.
+const shadowEdge = { value: new THREE.Vector3(1, 1, 0) };          // pane in pixels, on/off
+for (const m of [groundShadow.material, cartonShadow.material]) {
+  m.onBeforeCompile = (shader) => {
+    shader.uniforms.uEdge = shadowEdge;
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uEdge;')
+      .replace('#include <opaque_fragment>', `if (uEdge.z > 0.5) {
+          vec2 e = min(gl_FragCoord.xy, uEdge.xy - gl_FragCoord.xy) / min(uEdge.x, uEdge.y);
+          diffuseColor.a *= smoothstep(0.0, 0.14, e.x) * smoothstep(0.0, 0.06, e.y);
+        }
+        #include <opaque_fragment>`);
+  };
+}
 const SHADOW_RIG = {
   product: { left: -0.09, right: 0.09, top: 0.1, bottom: -0.1, size: 1024 },
   carton: { left: -0.17, right: 0.17, top: 0.24, bottom: -0.14, size: 2048 },
@@ -226,6 +250,16 @@ const withLightMap = (shader, lm) => {
     .replace('#include <dithering_fragment>', `${LM_FRAG}\n#include <dithering_fragment>`);
 };
 
+// D-023: what is in front, the carton or the product? Bubbles are drawn with their depth pulled
+// 7.5 mm toward the camera, so that they pass the glass and the gel they sit in, and the label is
+// pulled a little too. In a carton that is more than the room between the product and the panel,
+// and they came out on the printed side. The pull only has to settle the order inside the product.
+// So every surface also leaves a mark where it is the nearest one: the carton CARTON_STENCIL, the
+// product 0. What is drawn with a pulled depth skips the pixels (samples) marked by the carton.
+const MARK_PRODUCT = { stencilWrite: true, stencilRef: 0, stencilFunc: THREE.AlwaysStencilFunc, stencilZPass: THREE.ReplaceStencilOp };
+const NOT_OVER_CARTON = { stencilWrite: true, stencilWriteMask: 0, stencilRef: CARTON_STENCIL, stencilFunc: THREE.NotEqualStencilFunc };
+const pulledDepth = (name) => ['bubble', 'label'].includes(roleOf(name));
+
 function roleOf(name) {
   if (name === 'LumaLabelInkV4') return 'label';
   if (name === 'LumaGelBubble' || name === 'LumaLiquidBubble') return 'bubble';
@@ -239,7 +273,7 @@ function roleOf(name) {
   return 'other';
 }
 
-function makeMaterial(old, maxAniso, look, mm, lm) {
+function makeMaterial(old, maxAniso, look, mm, lm, art) {
   switch (roleOf(old.name)) {
     case 'glass': {
       // Frosted tinted glass. Part of the light is scattered by the frosting (diffuse),
@@ -590,13 +624,15 @@ function makeMaterial(old, maxAniso, look, mm, lm) {
         transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
         emissive: look.ink, emissiveIntensity: 0.95, envMapIntensity: 0.6,
       });
+      // Near by the ink comes from the outlines of the same artwork (D-023); from a distance the
+      // picture is used as before.
       m.onBeforeCompile = (shader) => {
-        shader.fragmentShader = shader.fragmentShader.replace(
-          '#include <map_fragment>',
-          'diffuseColor.a *= min( texture2D( map, vMapUv, -0.35 ).a * 1.12, 1.0 );',
-        );
+        const picture = 'min( texture2D( map, vMapUv, -0.35 ).a * 1.12, 1.0 )';
+        if (art) Object.assign(shader.uniforms, art.uniforms);
+        shader.fragmentShader = (art ? `#define VA_WRAP\n${shader.fragmentShader.replace('#include <common>', `#include <common>\n${OUTLINE_GLSL}`)}` : shader.fragmentShader)
+          .replace('#include <map_fragment>', `diffuseColor.a *= ${art ? `vaInk( vMapUv, ${picture} )` : picture};`);
       };
-      m.customProgramCacheKey = () => 'luma-label-2';
+      m.customProgramCacheKey = () => `luma-label-3${art ? '' : '-picture'}`;
       return m;
     }
     default:
@@ -646,12 +682,14 @@ function loadProduct(p) {
   const entry = { id: p.id, root: null, parts: {}, meta: null, triangles: 0, t0: performance.now(), firstFrameMs: null };
   entry.promise = (async () => {
     const look = LOOKS[p.id];
-    const [gltf, metaJson, lightMap] = await Promise.all([
+    const [gltf, metaJson, lightMap, art] = await Promise.all([
       new GLTFLoader().loadAsync(p.model),
       fetch(p.metaUrl).then((r) => (r.ok ? r.json() : null)).catch(() => null),
       look.lightMap ? new THREE.TextureLoader().loadAsync(look.lightMap.url) : null,
+      loadOutlines(p.outlines, FADE.label),
     ]);
     entry.meta = metaJson;
+    entry.art = art;
     if (lightMap) {
       lightMap.colorSpace = THREE.NoColorSpace;
       lightMap.generateMipmaps = false;
@@ -672,7 +710,11 @@ function loadProduct(p) {
     const cache = new Map();
     root.traverse((o) => {
       if (o.isMesh) {
-        if (!cache.has(o.material)) cache.set(o.material, makeMaterial(o.material, maxAniso, look, mm, entry.lm));
+        if (!cache.has(o.material)) {
+          const made = makeMaterial(o.material, maxAniso, look, mm, entry.lm, art);
+          made.setValues(pulledDepth(o.material.name) ? NOT_OVER_CARTON : MARK_PRODUCT);
+          cache.set(o.material, made);
+        }
         o.material = cache.get(o.material);
         entry.triangles += o.geometry.index ? o.geometry.index.count / 3 : o.geometry.attributes.position.count / 3;
       }
@@ -688,6 +730,7 @@ function loadProduct(p) {
     if (entry.parts.Label) entry.parts.Label.renderOrder = 2;
     if (entry.parts.GlassInner) {
       const innerWall = makeInnerWall(look);
+      innerWall.setValues(MARK_PRODUCT);
       entry.parts.GlassInner.traverse((o) => { if (o.isMesh) o.material = innerWall; });
     }
     if (entry.parts.Bubbles) entry.parts.Bubbles.renderOrder = 1;
@@ -757,7 +800,7 @@ function stepKinetics(dt) {
   kin.open = approach(kin.open, openGoal, dt, 1 / 1.1);
   kin.out = approach(kin.out, outGoal, dt, 1 / 2.4);
   placeScene();
-  if (state.view === 'both' && state.mode === 'view' && cameraAtHome) applySpec(homeSpec(paneSize.w / paneSize.h), paneSize.w / paneSize.h);
+  if (state.mode === 'view') followKinetics();
   if (kin.open === openGoal && kin.out === outGoal) updateKineticUi();
   return true;
 }
@@ -767,7 +810,7 @@ function settleKinetics() {
   kin.open = state.open;
   kin.out = state.view === 'both' ? state.out : kin.out;
   placeScene();
-  if (state.view === 'both' && state.mode === 'view' && cameraAtHome) applyCamera();
+  if (!inProduct() && state.mode === 'view') followKinetics();
   updateKineticUi();
 }
 
@@ -857,9 +900,24 @@ function presetAspect(p) {
   return p.crop ? p.crop[2] / p.crop[3] : p.full[0] / p.full[1];
 }
 
+const homeNow = () => state.viewPreset || (inProduct() ? product.home : state.view === 'carton' ? product.carton.home : product.carton.homeBoth);
+// D-023: the first views of the carton are framed on the closed carton. The camera steps back and looks
+// higher while the lid opens, and further while the product is on its way out (zoom: how far, rise: mm).
+function homeFrame(h) {
+  const lid = THREE.MathUtils.smoothstep(kin.open, 0, 0.45);
+  const lift = state.view === 'both' && fit ? fit.at(kin.out).lift : 0;
+  return { zoom: 1 + lid * h.openZoom + lift * (h.liftZoom ?? 0), rise: lid * h.openRise + lift * (h.liftRise ?? 0) };
+}
 function homeSpec(aspect) {
-  const h = state.viewPreset || (inProduct() ? product.home : state.view === 'carton' ? product.carton.home : product.carton.homeBoth);
+  const h = homeNow();
   const a = rad(h.angle);
+  if (h.el) {                       // given by its elevation in degrees; the angle stays the same at every distance
+    const { zoom, rise } = homeFrame(h);
+    const e = rad(h.el);
+    const target = new THREE.Vector3(Math.cos(a) * (h.side ?? 0), h.targetY + rise, Math.sin(a) * (h.side ?? 0)).multiplyScalar(MM);    // side: mm to the right in the picture
+    const reach = h.dist * Math.max(1, h.minAspect / aspect) * zoom * MM;
+    return { position: new THREE.Vector3(-Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)).multiplyScalar(reach).add(target), target, fov: h.fov, full: null, crop: null };
+  }
   const minAspect = h.minAspect || 0.62;
   const widen = aspect < minAspect ? minAspect / aspect : 1;   // keep the whole product in frame on narrow panes
   // D-022: while the product is lifted out of the carton the camera steps back and looks higher
@@ -895,10 +953,29 @@ function applySpec(spec, aspect) {
 }
 
 let cameraAtHome = false;         // the camera has not been moved since the home view was set
+let framed = null;                // what homeFrame gave when the camera was last set
+// Keeps the open lid and the product on its way out in the picture. A camera the visitor has turned
+// keeps its direction and steps back by the same share; one that was moved in close stays where it is.
+function followKinetics() {
+  const aspect = paneSize.w / paneSize.h;
+  if (cameraAtHome) { applySpec(homeSpec(aspect), aspect); return; }
+  const h = homeNow();
+  if (!h.el || !framed) return;
+  const now = homeFrame(h);
+  const away = camera.position.clone().sub(controls.target);
+  if (away.length() > 0.9 * h.dist * Math.max(1, h.minAspect / aspect) * framed.zoom * MM) {
+    controls.target.y += (now.rise - framed.rise) * MM;
+    controls.maxDistance = Math.max(controls.maxDistance, away.length() * now.zoom / framed.zoom * 1.3);
+    camera.position.copy(controls.target).addScaledVector(away, now.zoom / framed.zoom);
+    requestRender();
+  }
+  framed = now;
+}
 function applyCamera() {
   const { w, h } = paneSize;
   if (state.mode === 'compare') applySpec(presetSpec(state.preset), w / h);
   else applySpec(homeSpec(w / h), w / h);
+  framed = null;
   cameraAtHome = state.mode !== 'compare';
 }
 const layoutNow = () => (state.mode === 'compare' && state.preset.approx ? 'side' : state.layout);
@@ -945,6 +1022,7 @@ function fitStage() {
   const changed = paneSize.w !== w || paneSize.h !== h;
   paneSize.w = w;
   paneSize.h = h;
+  applyPixelRatio();
   renderer.setSize(w, h, false);
   if (!camera.view) {
     camera.aspect = state.mode === 'compare' ? presetAspect(state.preset) : w / h;
@@ -963,6 +1041,7 @@ let lastFrame = 0;
 function requestRender() { needsRender = true; }
 controls.addEventListener('change', requestRender);
 controls.addEventListener('start', () => {
+  if (cameraAtHome && homeNow().el) framed = homeFrame(homeNow());
   cameraAtHome = false;
   if (state.mode === 'compare' && !state.moved) {
     state.moved = true;
@@ -974,6 +1053,7 @@ const KEY_HOME = key.position.clone();
 const TOP_LIGHT = -116;                // degrees the key light swings when the camera looks from above
 const Y_AXIS = new THREE.Vector3(0, 1, 0);
 const KEY_DIR = new THREE.Vector3();
+const LID_DIR = KEY_HOME.clone().applyAxisAngle(Y_AXIS, rad(TOP_LIGHT)).sub(key.target.position);
 const VIEW_DIR = new THREE.Vector3();
 function syncRig() {
   const dx = camera.position.x - controls.target.x;
@@ -991,7 +1071,7 @@ function syncRig() {
   if (!inProduct()) {
     placeBlobs(az);
     // the carton's paper has its own studio, set from the same key light and camera (carton.js)
-    if (box) studioCarton(box, { keyDir: KEY_DIR.copy(key.position).sub(key.target.position), az, view: VIEW_DIR.copy(camera.position).sub(controls.target).normalize() });
+    if (box) studioCarton(box, { keyDir: KEY_DIR.copy(key.position).sub(key.target.position), lidDir: LID_DIR, az, view: VIEW_DIR.copy(camera.position).sub(controls.target).normalize(), px: [renderer.getPixelRatio() / screenRatio(), renderer.getPixelRatio()] });
   }
 }
 // D-022: contact shadows under the carton and under the product beside it. The rig turns with
@@ -1017,6 +1097,7 @@ function placeBlobs(az) {
 
 function renderFrame() {
   syncRig();
+  shadowEdge.value.set(el.canvas.width, el.canvas.height, !inProduct() && state.mode === 'view' ? 1 : 0);
   renderer.render(scene, camera);
 }
 
@@ -1039,6 +1120,7 @@ function loop(now) {
     frameTimes.push(now - lastFrame);
     if (frameTimes.length > 45) frameTimes.shift();
     if (frameTimes.length >= 20) liveFps = 1000 / (frameTimes.reduce((a, b) => a + b, 0) / frameTimes.length);
+    if (fine && frameTimes.length >= 45 && [...frameTimes].sort((a, b) => a - b)[22] > 22 && renderer.getPixelRatio() > screenRatio()) { fine = false; frameTimes.length = 0; fitStage(); }
   } else {
     frameTimes.length = 0;
   }
@@ -1498,8 +1580,10 @@ async function selectProduct(id, view = state.view) {
 
 // ------------------------------------------------------------------ start
 buildUi();
-new ResizeObserver(() => { if (fitStage() && !state.moved) applyCamera(); }).observe(el.stage);
-window.addEventListener('resize', () => { if (fitStage() && !state.moved) applyCamera(); });
+// The stage also changes size when the hint under the carton's sliders does: a camera the visitor has turned stays.
+const refit = () => { if (fitStage() && !state.moved && (inProduct() || state.mode === 'compare' || cameraAtHome)) applyCamera(); };
+new ResizeObserver(refit).observe(el.stage);
+window.addEventListener('resize', refit);
 requestAnimationFrame(loop);
 
 const ready = selectProduct(product.id);
@@ -1522,9 +1606,11 @@ window.__luma = {
   bench,
   // D-022: what the checks need to read the carton and the product on their way (tools/check_d022.mjs)
   snap: (type = 'image/png') => { renderFrame(); return el.canvas.toDataURL(type); },     // the 3D pane as drawn, no page around it
+  draw: renderFrame,
   current: () => ({ product, presets: activePresets() }),
   kin,
   carton: () => box,
+  floorShadows: () => [cartonShadow, groundShadow].filter((m) => m.visible),
   fit: () => fit,
   entry: () => cur,
   hingeAngles,

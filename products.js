@@ -53,28 +53,29 @@ function cartonCamera({ H, W, D, front, axisX = 512, baseRow, height = (baseRow 
   const bottom = { ...top, centre: under };
   // az: degrees from the front toward the right-hand side, el: degrees above the horizon, px: pixels per mm,
   // at: a point of the carton in mm (default its centre) and where it sits in the picture
-  const iso = (id, label, ref, { az, el, px, at = [0, H / 2, 0], on }, caption, more = {}) => {
+  const iso = (id, label, ref, { az, el, px, at = [0, H / 2, 0], full = CARTON_FULL, on = [full[0] / 2, full[1] / 2] }, caption, more = {}) => {
     const a = az * Math.PI / 180, e = el * Math.PI / 180;
     const dir = [Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e)];
     const right = [Math.cos(a), 0, -Math.sin(a)];
     const up = [-Math.sin(a) * Math.sin(e), Math.cos(e), -Math.cos(a) * Math.sin(e)];
-    const target = at.map((v, i) => v + right[i] * (512 - on[0]) / px + up[i] * (on[1] - 512) / px);
+    const target = at.map((v, i) => v + right[i] * (full[0] / 2 - on[0]) / px + up[i] * (on[1] - full[1] / 2) / px);
     return {
-      id, label, ref, group: 'Angles', kind: 'free', full: CARTON_FULL, open: 0, caption,
-      eye: target.map((v, i) => v + dir[i] * FAR), target, fov: 2 * Math.atan(512 / px / FAR) * 180 / Math.PI, ...more,
+      id, label, ref, group: 'Angles', kind: 'free', full, open: 0, caption,
+      eye: target.map((v, i) => v + dir[i] * FAR), target, fov: 2 * Math.atan(full[1] / 2 / px / FAR) * 180 / Math.PI, ...more,
     };
   };
   return { side, top, bottom, iso, H, W, D };
 }
 // Cameras of the Product + carton view, from a few numbers per product: how far, how high, where
-// it looks. The default looks down enough to show the top of the carton with its logo. Front,
+// it looks. `home` is the first view (D-023): 30 degrees from above, so that the logo on the lid shows
+// its shape and its relief, filling the stage with the carton closed (tools/home_frame.mjs). Front,
 // Back, Left and Right sit on the camera dial like the carton's own Front and Back.
-function bothCamera({ dist, height, targetY, minAspect = 0.86, liftZoom = 0.6, liftRise = 60, angle = -22, opening }) {
+function bothCamera({ dist, height, targetY, minAspect = 0.86, liftZoom = 0.6, liftRise = 60, angle = -22, opening, home }) {
   const lift = { liftZoom, liftRise };
   const base = { kind: 'home', dist, targetY, fov: 22, minAspect, ...lift };
   const level = targetY + Math.round(dist * 0.24);       // the four straight angles: a little above level, so the top still shows
   return {
-    homeBoth: { angle, height, ...base },
+    homeBoth: { angle, fov: 22, ...home },
     bothPresets: [
       { id: 'both-front', label: 'Front', group: 'Angles', dial: 0, angle: 0, height: level, ...base },
       { id: 'both-left', label: 'Left', group: 'Angles', dial: 90, angle: 90, height: level, ...base },
@@ -90,14 +91,16 @@ const FITTED = ' The camera is fitted on the carton’s outline in this picture.
 const BY_EYE = ' The view is set by eye and shown side by side only.';
 const OTHER_FLAPS = ' The reference opens its flaps to other angles than the model.';
 
-// One carton from its numbers. `camera`, `fitted` and `logo` come from tools/carton_refs.py (refs.json), `eye` is set
+// One carton from its numbers. `camera` and `fitted` come from tools/carton_refs.py (refs.json), `eye` is set
 // by eye per carton, `measured` holds what the checks in reports/d022/<product>/ read on this model.
-function carton({ id, size: [W, D, H], paper, ink, interior, camera, fitted, logo, eye, home, both, groundShadow, fit = {}, look = {}, text, measured }) {
+function carton({ id, size: [W, D, H], paper, ink, interior, camera, fitted, eye, home, both, groundShadow, fit = {}, look = {}, text, measured }) {
   const C = cartonCamera({ W, D, H, ...camera });
   const dims = `${W} × ${D} × ${H} mm`;
   return {
     model: `assets/models/${id}-carton.glb`,
     metaUrl: `assets/models/${id}-carton.meta.json`,
+    height: `assets/models/${id}-carton-height.png`,
+    outlines: [`assets/vector/${id}-carton.bin`, `assets/vector/${id}-carton-inside.bin`],
     refBase: `assets/ref/${id}-carton/`,
     groundShadow,
     fit,
@@ -122,9 +125,9 @@ function carton({ id, size: [W, D, H], paper, ink, interior, camera, fitted, log
       C.iso('partly', 'Partly open', 'partly.webp', fitted.partly,
         `Lid lifted, dust flaps still down. Reference: “14 Partly Open Inspection”. The camera is fitted on the body; the lid and tongue stand at other angles than in the reference, so it is shown side by side only.`, { open: 0.22, approx: true }),
       C.iso('wordmark', 'Front wordmark', 'emboss.webp', eye.wordmark,
-        `Embossed wordmark on the front panel in soft light. Reference: “11 Matte Emboss Soft”.${BY_EYE}`, { group: 'Details', approx: true }),
-      { id: 'logo', label: 'Top logo', group: 'Details', kind: 'top', ...C.top, planeY: H, crop: logo, ref: 'logo.webp', open: 0,
-        caption: 'Embossed logo mark on the top lid. Crop of the handover render “04 Top”, orthographic.' },
+        `Raised wordmark on the front panel, seen at a slant so the light and the dark side of the letters show. Reference: “11 Matte Emboss Soft”, where the relief is fainter.${BY_EYE}`, { group: 'Details', approx: true }),
+      C.iso('logo', 'Top logo', 'logo.webp', { full: [960, 840], ...eye.logo, at: [0, H, 0] },
+        `Raised logo mark on the top lid, seen at a slant so the relief shows. Reference: crop of “04 Top”, which looks straight down.${BY_EYE}`, { group: 'Details', approx: true }),
       C.iso('inner', 'Inner flap', 'inner.webp', eye.inner,
         `Print on the inside of the lid, seen over the front panel. Reference: “09 Inner Branding”.${BY_EYE}${OTHER_FLAPS}`, { group: 'Details', open: 1, approx: true }),
       { id: 'interior', label: 'Inside', group: 'Details', kind: 'top', full: CARTON_FULL, ...eye.interior, dist: FAR, planeY: H,
@@ -142,7 +145,8 @@ function carton({ id, size: [W, D, H], paper, ink, interior, camera, fitted, log
       'The board has a real thickness. Each fold turns about the line where the inside faces meet and the outside goes round it on a 0.45 mm arc. The dust flaps fold one board thickness below the lid, so the closed lid lies on them; the flat dieline draws both folds on one line. The round of each fold carries the artwork that lies on its crease line (about 0.7 mm); on the flat panels the print sits where the dieline puts it.',
       'Warm-ivory board shows only on cut edges, also where the lid’s cut edge lies on top of the side panels. Folds are printed through.',
       `Closed, the carton is not sealed at its closure corners: the dieline tapers the lid by 0.6 mm and ends the tuck tongue and dust flaps short of the corners. That leaves slits up to 0.5 mm wide (about ${measured.gap} mm² in total), drawn as they are.`,
-      'The emboss on the front wordmark and the top logo is a shading effect (normal map, 0.18 mm assumed). The surface itself stays flat, so the relief does not show on the silhouette, and in soft light it is only a thin light and dark edge.',
+      'The raised wordmark on the front and logo mark on the lid are real geometry, 0.40 mm high with rounded edges, from the handover’s own emboss shapes. The height is a screen enhancement so the relief reads from the first view; it is not a print specification, and the emboss depth still has to be set with a carton maker. The light and dark side of the letters and the fine shadow beside them are drawn stronger from a distance, and strongest on the lid, whose mark is then lit from the top left of the picture, not from the front left like the rest of the carton. Ink stays matte and keeps its colour.',
+      'Close up, text, logo, QR code and barcode are drawn from the outlines of the handover’s SVG files, so their edges stay one screen pixel wide at any zoom. From a distance the picture of the same artwork is used, with a soft change between the two.',
       'Opening order is lid and tuck tongue first, then the two dust flaps. The tongue slides out along the front panel; its path is computed so that it does not cut through the board. No paper spring-back, friction or bending is simulated: panels stay flat. Fully open, lid and dust flaps bend back past upright (105° and 135°); these angles are chosen by eye.',
       text.fit,
       'The product is lifted straight up, across and down on a fixed path. It is not held by anything and no hand, insert or tray is shown.',
@@ -175,9 +179,9 @@ const CLEANSER_CARTON = carton({
     partly: { az: 34.612, el: 28.272, px: 3.404, on: [511.8, 611.6] },
     closure: { az: 32, el: 34.448, px: 11.22, on: [689, 1085.5] },
   },
-  logo: [352, 372, 320, 280],
   eye: {
-    wordmark: { az: 14, el: 5, px: 15.5, at: [22.4, 97.5, 27], on: [734, 23] },
+    wordmark: { az: 34, el: 17, px: 15, at: [8, 70, 27] },
+    logo: { az: -28, el: 42, px: 38 },
     inner: { az: 0, el: 8, px: 11.9, at: [0, 165, 27], on: [510, 760] },
     interior: { pxPerMm: 3.81, centre: [510, 528] },
     dust: { az: -40, el: 30, px: 11, at: [-29, 165, 27], on: [754, 750] },
@@ -185,15 +189,17 @@ const CLEANSER_CARTON = carton({
   groundShadow: [0.15, 0.086, 0.014, 0.005],
   // the pump points over the logo (D-013) and is deeper than the carton: inside, the bottle is turned a quarter turn
   fit: { yaw: 90 },
-  home: { angle: -34, dist: 720, height: 330, targetY: 112, fov: 22, minAspect: 0.6 },
-  both: { dist: 660, height: 330, targetY: 98, minAspect: 0.86, liftZoom: 0.6, liftRise: 60, opening: { dist: 330, height: 420, targetY: 168 } },
+  home: { angle: -28, el: 30, dist: 597, targetY: 84, side: 0, fov: 22, minAspect: 0.6, openZoom: 0.17, openRise: 38 },
+  both: { dist: 660, height: 330, targetY: 98, minAspect: 0.86, liftZoom: 0.6, liftRise: 60,
+    home: { el: 30, dist: 605, targetY: 87, side: 0, minAspect: 0.79, openZoom: 0.17, openRise: 38, liftZoom: 0.3, liftRise: 52 }, opening: { dist: 330, height: 420, targetY: 168 } },
   measured: { gap: '2.7' },
   text: {
     fit: 'The cleanser does not fit facing front: with the pump over the logo (D-013) it is 56.5 mm deep and the carton is 53.1 mm inside. In the carton the whole bottle is turned a quarter turn so the pump lies along the width, with about 0.3 mm to spare on each side. It turns back to face front when it is taken out.',
     referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 25 levels lighter here and the side about 15.',
-    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.98 to 0.99 on the front, the top and the left side, 0.93 and 0.91 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.94 to 0.997, within 0.06 mm of where the atlas puts them.',
-    colour: 'On Reference white the paper reads #EFE0DB to #F1E1DC against #F5E5E0 (ΔE 1.4 to 1.9) and the ink #813E38 to #843F39 against #85403A (ΔE 0.4 to 1.4, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #F1E2DD, under the paper colour. The inside reads #B57469 where it faces the light and darker where a flap leans away.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.98 on the front and the left side, 0.93 on the top, where the raised mark casts its own small shadow, 0.95 and 0.94 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.93 to 0.99, within 0.04 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #EFE0DB to #F1E1DC against #F5E5E0 (ΔE 1.4 to 1.9) and the ink #813E38 to #843F39 against #85403A (ΔE 0.4 to 1.4, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel reads #EBDCD6, and its lightest parts, the lit edges of the raised wordmark, reach the paper colour. The inside reads #B57469 where it faces the light and darker where a flap leans away.',
     qr: 'LUMA BEAUTÉ / Purifying Gel Cleanser / 120 mL / LM-CL-120',
+    qrPlain: 'The decoder also reads it at the plain Back view size, but not in the three-quarter rear view.',
   },
 });
 
@@ -207,22 +213,23 @@ const TONER_CARTON = carton({
     partly: { az: 35.142, el: 26.831, px: 3.404, on: [511.8, 605.5] },
     closure: { az: 32, el: 34.246, px: 11.205, on: [688.1, 1100] },
   },
-  logo: [352, 372, 320, 280],
   eye: {
-    wordmark: { az: 14, el: 5, px: 15.5, at: [22.2, 99.1, 27], on: [734, 23] },
+    wordmark: { az: 34, el: 17, px: 15, at: [8, 71, 27] },
+    logo: { az: -28, el: 42, px: 38 },
     inner: { az: 0, el: 8, px: 11.9, at: [0, 168, 27], on: [510, 760] },
     interior: { pxPerMm: 3.81, centre: [510, 528] },
     dust: { az: -40, el: 30, px: 11, at: [-29, 168, 27], on: [754, 750] },
   },
   groundShadow: [0.15, 0.086, 0.014, 0.005],
-  home: { angle: -34, dist: 730, height: 335, targetY: 114, fov: 22, minAspect: 0.6 },
-  both: { dist: 670, height: 335, targetY: 100, minAspect: 0.86, liftZoom: 0.6, liftRise: 60, opening: { dist: 330, height: 423, targetY: 171 } },
+  home: { angle: -28, el: 30, dist: 605, targetY: 86, side: 0, fov: 22, minAspect: 0.6, openZoom: 0.17, openRise: 38 },
+  both: { dist: 670, height: 335, targetY: 100, minAspect: 0.86, liftZoom: 0.6, liftRise: 60,
+    home: { el: 30, dist: 619, targetY: 88, side: 0, minAspect: 0.79, openZoom: 0.16, openRise: 38, liftZoom: 0.31, liftRise: 56 }, opening: { dist: 330, height: 423, targetY: 171 } },
   measured: { gap: '2.9' },
   text: {
     fit: 'The toner stands in the middle of the carton floor, facing front, at its real size: 48.9 mm across in a space of 57.1 × 53.1 mm. That leaves about 4.1 mm on each side across the width, 2.1 mm in front and behind, and 19.5 mm above the cap. Nothing holds it in place and no insert is shown.',
     referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 24 levels lighter here and the side about 14.',
-    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.91 to 0.995 on the front, the top and the left side, 0.94 and 0.73 on the back and the right side, which carry small text that is a pixel or two thin at that size). Close-ups of the wordmark, the small text and the QR code reach 0.93 to 0.997, within 0.07 mm of where the atlas puts them.',
-    colour: 'On Reference white the paper reads #EFE7D5 to #F1E8D6 against #F5ECDA (ΔE 1.4 to 1.9) and the ink #7C4E1E to #7F4F1F against #80501F (ΔE 0.6 to 1.5, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #F1E9D7, under the paper colour. The inside reads #AA7947 where it faces the light and darker where a flap leans away.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.93 to 0.98 on the front, the top and the left side, 0.96 and 0.75 on the back and the right side, which carry small text that is a pixel or two thin at that size). Close-ups of the wordmark, the small text and the QR code reach 0.93 to 0.99, within 0.07 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #EFE7D5 to #F1E8D6 against #F5ECDA (ΔE 1.4 to 1.9) and the ink #7D4E1E to #7F4F1F against #80501F (ΔE 0.6 to 1.1, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel reads #EBE2D0, and its lightest parts, the lit edges of the raised wordmark, reach the paper colour. The inside reads #AA7947 where it faces the light and darker where a flap leans away.',
     qr: 'LUMA BEAUTÉ / Hydrating Essence Toner / 150 mL / LM-TN-150',
     qrPlain: 'The decoder also reads it at the plain Back view size, but not in the three-quarter rear view.',
   },
@@ -238,22 +245,23 @@ const SERUM_CARTON = carton({
     partly: { az: 34, el: 26.058, px: 3.421, on: [511.9, 667.3] },
     closure: { az: 32, el: 38.567, px: 10.83, on: [635.3, 894.5] },
   },
-  logo: [352, 372, 320, 280],
   eye: {
-    wordmark: { az: 30, el: 5, px: 13.5, at: [17, 46, 21], on: [674, 548] },
+    wordmark: { az: 34, el: 17, px: 18, at: [6, 53, 21] },
+    logo: { az: -28, el: 42, px: 45 },
     inner: { az: 0, el: 8, px: 15.7, at: [0, 125, 21], on: [510, 760] },
     interior: { pxPerMm: 3.81, centre: [510, 528] },
     dust: { az: -40, el: 30, px: 11.7, at: [-22, 125, 21], on: [696, 696] },
   },
   groundShadow: [0.114, 0.065, 0.011, 0.004],
-  home: { angle: -34, dist: 560, height: 255, targetY: 85, fov: 22, minAspect: 0.6 },
-  both: { dist: 530, height: 265, targetY: 76, minAspect: 0.86, liftZoom: 0.6, liftRise: 50, opening: { dist: 260, height: 330, targetY: 128 } },
+  home: { angle: -28, el: 30, dist: 453, targetY: 64, side: 0, fov: 22, minAspect: 0.6, openZoom: 0.18, openRise: 29 },
+  both: { dist: 530, height: 265, targetY: 76, minAspect: 0.86, liftZoom: 0.6, liftRise: 50,
+    home: { el: 30, dist: 458, targetY: 66, side: -1, minAspect: 0.78, openZoom: 0.18, openRise: 29, liftZoom: 0.24, liftRise: 33 }, opening: { dist: 260, height: 330, targetY: 128 } },
   measured: { gap: '2.7' },
   text: {
     fit: 'The serum stands in the middle of the carton floor, facing front, at its real size: 32.3 mm across in a space of 43.1 × 41.1 mm. That leaves about 5.4 mm on each side across the width, 4.4 mm in front and behind, and 22.5 mm above the dropper bulb. Nothing holds it in place and no insert is shown.',
     referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 25 levels lighter here and the side about 15.',
-    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.97 to 0.99 on the front, the top and the left side, 0.85 and 0.93 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.96 to 0.996, within 0.04 mm of where the atlas puts them.',
-    colour: 'On Reference white the paper reads #EADEE6 to #EBDFE7 against #EFE3EB (ΔE 1.4 to 1.8) and the ink #6D445B to #6F455D against #70465E (ΔE 0.4 to 1.2, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #EADEE6, under the paper colour. The inside reads #946D80 where it faces the light and darker where a flap leans away.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.95 to 0.98 on the front, the top and the left side, 0.85 and 0.96 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.96 to 0.98, within 0.04 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #EADEE6 to #EBDFE7 against #EFE3EB (ΔE 1.4 to 1.8) and the ink #6D445C to #6F455D against #70465E (ΔE 0.4 to 1.0, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel reads #E5D9E0, and its lightest parts, the lit edges of the raised wordmark, reach the paper colour. The inside reads #946D80 where it faces the light and darker where a flap leans away.',
     qr: 'LUMA BEAUTÉ / Brightening Serum / 30 mL / LM-SR-030',
   },
 });
@@ -268,22 +276,23 @@ const MOISTURIZER_CARTON = carton({
     partly: { az: 35, el: 28.923, px: 3.425, on: [512, 744.2] },
     closure: { az: 37.044, el: 40.154, px: 10.969, on: [773.1, 582.8] },
   },
-  logo: [352, 372, 320, 280],
   eye: {
-    wordmark: { az: 12, el: 5, px: 17.4, at: [0, 16, 39], on: [498, 495] },
+    wordmark: { az: 30, el: 17, px: 17, at: [4, 18, 39] },
+    logo: { az: -28, el: 42, px: 28 },
     inner: { az: 0, el: 8, px: 9, at: [0, 76, 39], on: [510, 760] },
     interior: { pxPerMm: 3.81, centre: [510, 528] },
     dust: { az: -40, el: 30, px: 10.5, at: [-41, 76, 39], on: [920, 880] },
   },
   groundShadow: [0.2, 0.13, 0.012, 0.004],
-  home: { angle: -34, dist: 540, height: 270, targetY: 42, fov: 22, minAspect: 0.6 },
-  both: { dist: 520, height: 300, targetY: 40, minAspect: 0.86, liftZoom: 0.6, liftRise: 50, opening: { dist: 300, height: 330, targetY: 79 } },
+  home: { angle: -28, el: 30, dist: 425, targetY: 33, side: 3, fov: 22, minAspect: 0.95, openZoom: 0.4, openRise: 51 },
+  both: { dist: 520, height: 300, targetY: 40, minAspect: 0.86, liftZoom: 0.6, liftRise: 50,
+    home: { el: 30, dist: 522, targetY: 40, side: 1, minAspect: 1.17, openZoom: 0.28, openRise: 50, liftZoom: 0, liftRise: 6 }, opening: { dist: 300, height: 330, targetY: 79 } },
   measured: { gap: '3.2' },
   text: {
     fit: 'The jar stands in the middle of the carton floor, facing front, at its real size: 56.5 mm across in a space of 81.1 × 77.1 mm. That leaves about 12.3 mm on each side across the width, 10.3 mm in front and behind, and 25.4 mm above the lid. The jar is not scaled up to fill the carton, nothing holds it in place and no insert is shown, so in a real carton it would be loose.',
     referenceLight: 'They were lit darker than this page: in the closed three-quarter view the front panel reads about 27 levels lighter here and the side about 21.',
-    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.95 to 0.99 on the front, the top and the left side, 0.94 and 0.80 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.95 to 0.99, within 0.07 mm of where the atlas puts them.',
-    colour: 'On Reference white the paper reads #E5E8DB against #E9ECDF (ΔE 1.4) and the ink #4D5835 to #4E5936 against #4F5A37 (ΔE 0.4 to 1.0, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel peaks at #E3E6DA, under the paper colour. The inside reads #808268 where it faces the light and darker where a flap leans away.',
+    artwork: 'The V8 atlas laid over straight renders of each panel: the print follows it (correlation 0.96 to 0.98 on the front, the top and the left side, 0.96 and 0.84 on the back and the right side, which carry small text). Close-ups of the wordmark, the small text and the QR code reach 0.93 to 0.98, within 0.08 mm of where the atlas puts them.',
+    colour: 'On Reference white the paper reads #E4E7DB to #E5E8DB against #E9ECDF (ΔE 1.4 to 1.8) and the ink #4D5835 to #4E5936 against #4F5A37 (ΔE 0.4 to 1.0, measured on the front, the top and the left side; the back and the right side carry no solid ink area). In the closed three-quarter view the front panel reads #E1E3D6, and its lightest parts, the lit edges of the raised wordmark, reach the paper colour. The inside reads #808268 where it faces the light and darker where a flap leans away.',
     qr: 'LUMA BEAUTÉ / Barrier Repair Moisturizer / 50 mL / LM-MO-050',
     qrPlain: 'The decoder also reads it at the plain Back view size, but not in the three-quarter rear view.',
   },
@@ -300,6 +309,7 @@ export const PRODUCTS = [
     status: 'ready',
     model: 'assets/models/cleanser.glb',
     metaUrl: 'assets/models/cleanser.meta.json',
+    outlines: 'assets/vector/cleanser-label.bin',
     refBase: 'assets/ref/cleanser/',
     // Parts list: label in the page -> nodes of the GLB
     parts: {
@@ -346,6 +356,7 @@ export const PRODUCTS = [
       'Default pump points over the logo (D-013). That is 90° counter-clockwise, seen from above, from the master, where it points left. Use the Pump toggle to compare silhouettes.',
       'The pump sits on the bottle axis. In the master it is about 0.7 mm (6.5 px) to the right of the axis.',
       'Label is a true 360° wrap of the V4 artwork with no stretch. The front artwork in the master is 16% larger than a true wrap allows, so text here is smaller and only the middle of the label lines up. “Master size, stretched” shows the handover composites’ vertical stretch for review only.',
+      'Close up, the label print is drawn from the outlines of the V4 SVG file, so its edges stay one screen pixel wide at any zoom. From a distance the V4 texture is used as before.',
       'The foam band and the meniscus are modelled, not copied from the photo, so individual bubbles sit in different places.',
       '045–315° references are 2D composites on the master body: body lighting and bubbles do not rotate, and the pump is redrawn per angle with a shape that changes between angles. The 3D model rotates one fixed shape, so highlights and the pump outline differ there; the pump direction agrees at every angle.',
       'Top and bottom references are AI concepts. The model shows what the measured side profile implies.',
@@ -374,6 +385,7 @@ export const PRODUCTS = [
     status: 'ready',
     model: 'assets/models/toner.glb',
     metaUrl: 'assets/models/toner.meta.json',
+    outlines: 'assets/vector/toner-label.bin',
     refBase: 'assets/ref/toner/',
     parts: {
       Glass: ['Glass', 'GlassInner', 'NeckThread'],
@@ -409,6 +421,7 @@ export const PRODUCTS = [
     notes: [
       'Geometry is inferred, not measured. Proportions come from the front master; scale comes from the volume (150 mL up to the master fill line with an assumed 2.5 mm wall and 8 mm base).',
       'Label is a true 360° wrap of the V4 artwork with no stretch. The front artwork in the master is 10% larger than a true wrap allows, so text here is smaller and only the middle of the label lines up. “Master size, stretched” shows that vertical stretch for review only.',
+      'Close up, the label print is drawn from the outlines of the V4 SVG file, so its edges stay one screen pixel wide at any zoom. From a distance the V4 texture is used as before.',
       'Champagne metal is drawn as satin metal with the studio reflection painted from the master: key highlight left of centre, dark band right of centre, second highlight near the right edge. The reflection stays fixed to the camera and is not a ray-traced mirror image of the room.',
       'Bubbles and the essence line are modelled, not copied from the photo, so individual bubbles sit in different places.',
       '045–315° references are 2D composites on the master body: body lighting, the cap reflection and the bubbles do not rotate in them.',
@@ -438,6 +451,7 @@ export const PRODUCTS = [
     status: 'ready',
     model: 'assets/models/serum.glb',
     metaUrl: 'assets/models/serum.meta.json',
+    outlines: 'assets/vector/serum-label.bin',
     refBase: 'assets/ref/serum/',
     parts: {
       Glass: ['Glass', 'GlassInner', 'NeckThread'],
@@ -472,6 +486,7 @@ export const PRODUCTS = [
     notes: [
       'Geometry is inferred, not measured. Proportions come from the front master; scale comes from the volume (30 mL up to the master fill line with an assumed 2.5 mm wall and 6 mm base).',
       'Label is a true 360° wrap of the V4 artwork with no stretch. The front artwork in the master is about 5% smaller than a true wrap, so text here is slightly larger and only the middle of the label lines up. The master is not stretched, so there is no review toggle for it.',
+      'Close up, the label print is drawn from the outlines of the V4 SVG file, so its edges stay one screen pixel wide at any zoom. From a distance the V4 texture is used as before.',
       'The pipette is not visible in the master. It is an assumed straight glass tube with a rounded tip, after the open-packaging concept. Untick Glass and Serum under Parts to see it; untick Dropper to see the neck.',
       'Champagne metal is drawn as satin metal with the studio reflection painted from the master: key highlight left of centre, dark band right of centre, second highlight near the right edge. The reflection stays fixed to the camera and is not a ray-traced mirror image of the room.',
       'Bubbles and the serum line are modelled, not copied from the photo, so individual bubbles sit in different places than in the master.',
@@ -502,6 +517,7 @@ export const PRODUCTS = [
     status: 'ready',
     model: 'assets/models/moisturizer.glb',
     metaUrl: 'assets/models/moisturizer.meta.json',
+    outlines: 'assets/vector/moisturizer-label.bin',
     refBase: 'assets/ref/moisturizer/',
     parts: {
       Glass: ['Glass', 'GlassInner', 'NeckThread'],
@@ -537,6 +553,7 @@ export const PRODUCTS = [
       'Geometry is inferred, not measured. Proportions come from the front master; scale comes from the volume (50 mL of cream up to the top of the jar shoulder with an assumed 4.5 mm wall and 6 mm base).',
       'The cream is not visible in the master, where the lid is closed. Its level and its surface (a soft peak with one spiral ridge) are assumptions after the open-packaging concept. Untick Lid under Parts to see it.',
       'Label is a true 360° wrap of the V4 artwork with no stretch. The front artwork in the master already has that size, so there is no review toggle.',
+      'Close up, the label print is drawn from the outlines of the V4 SVG file, so its edges stay one screen pixel wide at any zoom. From a distance the V4 texture is used as before.',
       'Champagne metal is drawn as satin metal with a fine procedural grain and the studio reflection painted from the master. The reflection stays fixed to the camera and is not a ray-traced mirror image of the room.',
       '045–315° references are 2D composites on the master body: body lighting and the lid reflection do not rotate in them.',
       'Top and bottom references are AI concepts seen slightly from the side. The model shows what the measured side profile implies. Its top view is tilted 6° like the concept, so the jar shows under the lid. In the top and bottom views the glass colour is painted toward the concept; the rings of the glass base in the bottom concept are not modelled.',
